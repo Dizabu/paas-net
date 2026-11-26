@@ -1,0 +1,21 @@
+# Variables compartidas. Las contrasenas se generan una sola vez y se guardan en
+# ansible/.secrets/ (ignorado por git); lookup('password') las reutiliza en cada corrida.
+db_host: 10.10.10.11
+web_host: 10.10.10.12
+
+wp_db_name: wordpress
+wp_db_user: wp
+wp_db_pass: "{{ lookup('password', playbook_dir + '/.secrets/wp_db_pass length=24 chars=ascii_letters,digits') }}"
+
+wp_dir: /var/www/wordpress
+wp_url: https://wordpress.org/wordpress-6.8.tar.gz
+
+# Nombre con el que se accede al sitio; debe coincidir con un SAN del certificado
+# (ca/issue-cert.sh). Mas adelante lo resuelve BIND y/o se cambia por el dominio publico.
+web_fqdn: wordpress.paasnet.lan
+tls_cert: "{{ playbook_dir }}/../ca/issued/{{ web_fqdn }}.fullchain.crt"
+tls_key: "{{ playbook_dir }}/../ca/issued/{{ web_fqdn }}.key"
+
+# Acceso publico al CMS (DuckDNS). El token vive en ansible/.secrets/duckdns_token (no va al repo).
+duckdns_name: passnet-diego
+public_domain: "{{ duckdns_name }}.duckdns.org"

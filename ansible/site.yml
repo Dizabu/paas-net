@@ -1,0 +1,125 @@
+---
+# Rubro 1: BD, WebServer y CMS sin contenedores (2 VMs).
+- name: Servidor de base de datos (MySQL)
+  hosts: db
+  become: true
+  tasks:
+    - name: Instalar MySQL y el conector de Python que usa Ansible
+      ansible.builtin.apt:
+        name: [mysql-server, python3-pymysql]
+        update_cache: true
+        cache_valid_time: 3600
+
+    # mysqld.cnf (de Ubuntu) fija bind-address=127.0.0.1 y los archivos se leen en
+    # orden alfabetico: el ultimo gana. Por eso el nombre empieza con "zz-".
+    - name: Quitar el archivo con nombre que perdia ante mysqld.cnf
+      ansible.builtin.file:
+        path: /etc/mysql/mysql.conf.d/99-paas.cnf
+        state: absent
+      notify: Reiniciar MySQL
+
+    - name: Escuchar en la red de las VMs (no solo en localhost)
+      ansible.builtin.copy:
+        dest: /etc/mysql/mysql.conf.d/zz-paas.cnf
+        content: |
+          [mysqld]
+          bind-address = {{ db_host }}
+        mode: "0644"
+      notify: Reiniciar MySQL
+
+    - name: Vaciar handlers pendientes antes de crear la BD
+      ansible.builtin.meta: flush_handlers
+
+    - name: Crear la base de datos de WordPress
+      community.mysql.mysql_db:
+        name: "{{ wp_db_name }}"
+        encoding: utf8mb4
+        login_unix_socket: /run/mysqld/mysqld.sock
+
+    - name: Crear el usuario de WordPress, limitado a la IP del WebServer
+      community.mysql.mysql_user:
+        name: "{{ wp_db_user }}"
+        host: "{{ web_host }}"
+        password: "{{ wp_db_pass }}"
+        priv: "{{ wp_db_name }}.*:ALL"
+        login_unix_socket: /run/mysqld/mysqld.sock
+
+  handlers:
+    - name: Reiniciar MySQL
+      ansible.builtin.service:
+        name: mysql
+        state: restarted
+
+- name: Servidor web (Apache + PHP + WordPress)
+  hosts: web
+  become: true
+  tasks:
+    - name: Instalar Apache, PHP y el cliente MySQL
+      ansible.builtin.apt:
+        name:
+          - apache2
+          - libapache2-mod-php
+          - php-mysql
+          - php-curl
+          - php-gd
+          - php-mbstring
+          - php-xml
+          - php-zip
+          - mysql-client
+        update_cache: true
+        cache_valid_time: 3600
+
+    - name: Descargar y descomprimir WordPress
+      ansible.builtin.unarchive:
+        src: "{{ wp_url }}"
+        dest: /var/www
+        remote_src: true
+        owner: www-data
+        group: www-data
+        creates: "{{ wp_dir }}/wp-settings.php"
+
+    - name: Configurar WordPress para usar la BD remota
+      ansible.builtin.template:
+        src: wp-config.php.j2
+        dest: "{{ wp_dir }}/wp-config.php"
+        owner: www-data
+        group: www-data
+        mode: "0640"
+
+    - name: Instalar el certificado firmado por nuestra CA (cadena completa)
+      ansible.builtin.copy:
+        src: "{{ tls_cert }}"
+        dest: "/etc/ssl/certs/{{ web_fqdn }}.fullchain.crt"
+        owner: root
+        group: root
+        mode: "0644"
+      notify: Reiniciar Apache
+
+    - name: Instalar la llave privada del servidor (solo root la lee)
+      ansible.builtin.copy:
+        src: "{{ tls_key }}"
+        dest: "/etc/ssl/private/{{ web_fqdn }}.key"
+        owner: root
+        group: root
+        mode: "0600"
+      notify: Reiniciar Apache
+
+    - name: Sitio de Apache para WordPress
+      ansible.builtin.template:
+        src: wordpress.conf.j2
+        dest: /etc/apache2/sites-available/wordpress.conf
+        mode: "0644"
+      notify: Reiniciar Apache
+
+    - name: Activar mod_rewrite (enlaces permanentes), mod_ssl y el sitio
+      ansible.builtin.shell: |
+        a2enmod rewrite ssl && a2dissite 000-default && a2ensite wordpress
+      args:
+        creates: /etc/apache2/mods-enabled/ssl.load
+      notify: Reiniciar Apache
+
+  handlers:
+    - name: Reiniciar Apache
+      ansible.builtin.service:
+        name: apache2
+        state: restarted

@@ -1,0 +1,25 @@
+<?php
+// Generado por Ansible. La BD vive en OTRO servidor (VM "db"), no en esta.
+define( 'DB_NAME',     '{{ wp_db_name }}' );
+define( 'DB_USER',     '{{ wp_db_user }}' );
+define( 'DB_PASSWORD', '{{ wp_db_pass }}' );
+define( 'DB_HOST',     '{{ db_host }}' );
+define( 'DB_CHARSET',  'utf8mb4' );
+define( 'DB_COLLATE',  '' );
+
+{% for clave in ['AUTH_KEY','SECURE_AUTH_KEY','LOGGED_IN_KEY','NONCE_KEY','AUTH_SALT','SECURE_AUTH_SALT','LOGGED_IN_SALT','NONCE_SALT'] %}
+define( '{{ clave }}', '{{ lookup('password', playbook_dir + '/.secrets/wp_' + clave + ' length=64 chars=ascii_letters,digits') }}' );
+{% endfor %}
+
+// El sitio se sirve solo por HTTPS, con el nombre que cubre el certificado.
+define( 'WP_HOME',    'https://{{ web_fqdn }}' );
+define( 'WP_SITEURL', 'https://{{ web_fqdn }}' );
+define( 'FORCE_SSL_ADMIN', true );
+
+$table_prefix = 'wp_';
+define( 'WP_DEBUG', false );
+
+if ( ! defined( 'ABSPATH' ) ) {
+    define( 'ABSPATH', __DIR__ . '/' );
+}
+require_once ABSPATH . 'wp-settings.php';

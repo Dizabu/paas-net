@@ -1,0 +1,24 @@
+# Puerto 80: todo se redirige a HTTPS.
+<VirtualHost *:80>
+    ServerName {{ web_fqdn }}
+    ServerAlias web.paasnet.lan
+    Redirect permanent / https://{{ web_fqdn }}/
+</VirtualHost>
+
+# Puerto 443: WordPress con TLS.
+<VirtualHost *:443>
+    ServerName {{ web_fqdn }}
+    DocumentRoot {{ wp_dir }}
+
+    SSLEngine on
+    SSLCertificateFile    /etc/ssl/certs/{{ web_fqdn }}.fullchain.crt
+    SSLCertificateKeyFile /etc/ssl/private/{{ web_fqdn }}.key
+    SSLProtocol           -all +TLSv1.2 +TLSv1.3
+
+    <Directory {{ wp_dir }}>
+        AllowOverride All
+        Require all granted
+    </Directory>
+    ErrorLog ${APACHE_LOG_DIR}/wordpress-error.log
+    CustomLog ${APACHE_LOG_DIR}/wordpress-access.log combined
+</VirtualHost>

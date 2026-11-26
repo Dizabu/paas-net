@@ -157,3 +157,19 @@ Notas aprendidas:
 - nginx 1.24 (Ubuntu 24.04) no conoce `http2 on;`; hay que usar `listen 443 ssl http2;`.
 - Traefik reescribe `X-Forwarded-Host`, por eso se usa un encabezado propio (`X-Public-Host`).
 - Una regla de grupo de seguridad de AWS no admite apóstrofos en la descripción.
+
+## Después de reiniciar la laptop
+
+Arrancan solos: la red `paasnet` y las VMs (`virsh autostart`), Docker y sus contenedores
+(`restart: unless-stopped`) y el puente `cms_forward.py` (servicio de usuario, **al iniciar sesión**).
+Dentro de las VMs, MySQL, Apache y k3s son servicios de systemd y levantan con ellas.
+
+**Lo único manual es la VPN** de la laptop (necesita `sudo`). Hasta que se conecte, el acceso público
+muestra «CMS no disponible». Dejar abierta una terminal con:
+
+```bash
+sudo openvpn --config ~/Documents/paas-net/clients/laptop.ovpn
+```
+
+Pasados 2-3 minutos del arranque, comprobar con `./scripts/check_services.py` y abriendo
+https://passnet-diego.duckdns.org. Nota: con `kvm_amd` cargado, VirtualBox puede no arrancar sus VMs.

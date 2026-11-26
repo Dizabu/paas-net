@@ -1,0 +1,11 @@
+[Unit]
+Description=Cargar kvm_amd (la lista negra de modprobe lo bloquea en el arranque)
+Before=libvirtd.service
+
+[Service]
+Type=oneshot
+ExecStart=/sbin/modprobe kvm_amd
+RemainAfterExit=yes
+
+[Install]
+WantedBy=multi-user.target

@@ -173,3 +173,12 @@ sudo openvpn --config ~/Documents/paas-net/clients/laptop.ovpn
 
 Pasados 2-3 minutos del arranque, comprobar con `./scripts/check_services.py` y abriendo
 https://passnet-diego.duckdns.org. Nota: con `kvm_amd` cargado, VirtualBox puede no arrancar sus VMs.
+
+**KVM en el arranque.** En este equipo `/etc/modprobe.d/blacklist-kvm.conf` y `kvm.conf` ponen `kvm` y
+`kvm_amd` en lista negra, y `systemd-modules-load` los omite (`deny-listed by kmod`). Por eso las VMs no
+arrancaban tras reiniciar. Solucion sin tocar la lista negra: un servicio que ejecuta `modprobe kvm_amd`
+antes de libvirt (`scripts/paasnet-kvm.service`):
+
+```bash
+sudo cp scripts/paasnet-kvm.service /etc/systemd/system/ && sudo systemctl daemon-reload && sudo systemctl enable paasnet-kvm.service
+```

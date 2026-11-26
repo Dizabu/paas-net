@@ -11,6 +11,8 @@
 | 6 servicios con Docker Compose | Funcionan los seis. | `scripts/check_services.py` → 6/6 correctos |
 | Documentación | Este documento. | — |
 
+**Prueba de reconstrucción desde cero.** Para comprobar que el repositorio reproduce el despliegue de Kubernetes sin depender del estado previo, se creó una VM nueva (`k8s-test`, imagen virgen de Ubuntu, sin k3s) y se ejecutó `ansible-playbook k8s.yml` contra ella: terminó con `failed=0` en 1 min 10 s, el CMS respondió con certificado válido de la CA propia y una segunda corrida dio `changed=0`. La VM de prueba se eliminó después sin tocar las VMs reales.
+
 ## 6.2 Problemas encontrados
 
 | Problema | Causa | Solución |

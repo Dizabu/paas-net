@@ -1,0 +1,20 @@
+<!--
+  Red virtual de PaaS.net (NAT) para las VMs "sin contenedores".
+  Se usa 10.10.10.0/24 a proposito: la LAN de la casa usa 192.168.100.0/24
+  (ahi vive la Raspberry de FaroNet) y no deben chocar.
+  Las IPs son reservas DHCP por MAC, asi cada VM siempre tiene la misma.
+-->
+<network>
+  <name>paasnet</name>
+  <forward mode="nat"/>
+  <bridge name="virbr-paas" stp="on" delay="0"/>
+  <domain name="paasnet.lan" localOnly="yes"/>
+  <ip address="10.10.10.1" netmask="255.255.255.0">
+    <dhcp>
+      <range start="10.10.10.100" end="10.10.10.200"/>
+      <host mac="52:54:00:10:10:11" name="db"  ip="10.10.10.11"/>
+      <host mac="52:54:00:10:10:12" name="web" ip="10.10.10.12"/>
+      <host mac="52:54:00:10:10:13" name="k8s" ip="10.10.10.13"/>
+    </dhcp>
+  </ip>
+</network>

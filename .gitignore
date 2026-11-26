@@ -1,0 +1,38 @@
+# imagenes de disco y secretos: nunca al repo
+*.qcow2
+*.img
+*.iso
+.vm-images/
+*.key
+*.pem
+!ca/README.md
+*.tfstate
+*.tfstate.*
+.terraform/
+.ssh-keys/
+.env
+.secrets/
+ansible/.secrets/
+
+# estado interno de la CA (regenerable); las llaves ya las cubre *.key
+ca/db/
+
+# Terraform genera esto con la IP real
+ansible/inventory-vpn.ini
+
+# perfiles de cliente VPN: contienen la llave privada
+clients/
+*.ovpn
+terraform/tfplan
+
+# Compose: secretos y datos generados
+compose/.env
+compose/mail/config/postfix-accounts.cf
+
+# llaves GPG de demostracion (contienen llaves privadas)
+compose/schleuder/demo-gnupg/
+
+# documentacion: el HTML es intermedio (el PDF si es entregable)
+docs/documentacion.html
+__pycache__/
+compose/mail/config/dovecot-quotas.cf

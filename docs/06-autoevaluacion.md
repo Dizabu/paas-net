@@ -4,7 +4,7 @@
 
 | Rubro | Estado | Evidencia |
 |---|---|---|
-| BD, servidor web y CMS sin contenedores | Funciona. WordPress responde por HTTPS usando la base de datos de otra VM. **Falta completar el instalador de WordPress en el navegador.** | `curl` por HTTPS con la CA propia devuelve el instalador; la VM `web` ve la base remota; el usuario `wp` solo entra desde la IP de `web` |
+| BD, servidor web y CMS sin contenedores | Funciona. WordPress responde por HTTPS usando la base de datos de otra VM. **Falta completar el instalador de WordPress en el navegador.** | Sitio instalado y respondiendo por HTTPS con la CA propia; TLS 1.0 y 1.1 rechazados, 1.2 y 1.3 aceptados; la VM `web` ve la base remota; el usuario `wp` solo entra desde la IP de `web` y `root` no entra por la red |
 | VPN con IaC | Funciona desde la laptop (TCP + TAP). **No se probó el perfil del teléfono.** | `curl https://ifconfig.me` devolvió la IP de AWS con la VPN activa; segunda ejecución de Ansible con `changed=0` |
 | CMS con Kubernetes | Funciona: WordPress + MariaDB con discos persistentes e Ingress HTTPS. | Los pods se recrearon solos tras borrarlos y el sitio volvió a responder en unos 25 segundos |
 | Acceso público con dominio | Funciona: `https://passnet-diego.duckdns.org` con certificado de Let's Encrypt. **Depende de que la laptop esté conectada a la VPN.** | Certificado válido sin pasar la CA propia; el puerto 80 redirige; con el puente apagado se muestra un aviso claro; simulacro de renovación exitoso |
@@ -25,6 +25,7 @@
 | Falló el Ingress de Kubernetes | k3s instala los CRDs de Traefik de forma asíncrona | El playbook espera con reintentos a que existan |
 | nginx no cargaba la configuración en AWS | La directiva `http2 on;` existe desde nginx 1.25.1; el servidor tiene la 1.24 | `listen 443 ssl http2;` |
 | **El disco se llenó y las VMs se pausaron** | Los discos qcow2 solo crecen: sin `discard`, `web` llegó a 6 GB y `db` a 7 GB aunque por dentro usaban unos 2.5 GB | Se liberaron cachés regenerables y una imagen de Docker sin uso; se activó `discard` y `fstrim` (las VMs bajaron a 1.2 y 1.5 GB) |
+| El playbook de Kubernetes no era idempotente (`changed=5` en la segunda corrida) | Subía y borraba la llave TLS en cada corrida, y `kubectl apply` informa siempre «configured» para el StatefulSet de MariaDB (artefacto de `volumeClaimTemplates`) | El Secret TLS solo se instala si no existe y el cambio se detecta leyendo la salida de `kubectl`; ahora `changed=0` (se encontró en la auditoría final) |
 | El token de DuckDNS quedó visible en una captura de pantalla | Error de manejo de credenciales | Se recomendó regenerarlo; el token no se usó |
 
 ## 6.3 Limitaciones

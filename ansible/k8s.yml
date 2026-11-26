@@ -46,35 +46,49 @@
       register: ns
       changed_when: "'created' in ns.stdout"
 
-    # Los Secrets se crean desde aqui y NUNCA estan en el repo. "dry-run | apply" los hace idempotentes.
+    # Los Secrets se crean desde aqui y NUNCA estan en el repo. "dry-run | apply" los hace idempotentes:
+    # kubectl responde "unchanged" si ya existen con el mismo contenido.
     - name: Secret con las credenciales de la base de datos
       ansible.builtin.shell: |
         {{ kubectl }} -n cms create secret generic db-credentials \
           --from-literal=root-password='{{ db_root_pass }}' \
           --from-literal=password='{{ db_pass }}' \
           --dry-run=client -o yaml | {{ kubectl }} apply -f -
+      register: secret_db
+      changed_when: "'created' in secret_db.stdout or 'configured' in secret_db.stdout"
       no_log: true
 
-    - name: Subir el certificado y la llave (temporalmente)
-      ansible.builtin.copy:
-        src: "{{ playbook_dir }}/../ca/issued/{{ item.src }}"
-        dest: "/root/{{ item.dest }}"
-        mode: "0600"
-      loop:
-        - { src: cms.paasnet.lan.fullchain.crt, dest: cms-tls.crt }
-        - { src: cms.paasnet.lan.key, dest: cms-tls.key }
-      no_log: true
+    # El certificado solo se sube y se instala si el Secret TLS todavia no existe: asi la llave
+    # privada no viaja ni se escribe en disco en cada corrida.
+    - name: Existe ya el Secret TLS?
+      ansible.builtin.command: "{{ kubectl }} -n cms get secret cms-tls"
+      register: tls_existente
+      failed_when: false
+      changed_when: false
 
-    - name: Secret TLS para el Ingress
-      ansible.builtin.shell: |
-        {{ kubectl }} -n cms create secret tls cms-tls --cert=/root/cms-tls.crt --key=/root/cms-tls.key \
-          --dry-run=client -o yaml | {{ kubectl }} apply -f -
+    - name: Instalar el Secret TLS desde el certificado de la CA
+      when: tls_existente.rc != 0
+      block:
+        - name: Subir el certificado y la llave (temporalmente)
+          ansible.builtin.copy:
+            src: "{{ playbook_dir }}/../ca/issued/{{ item.src }}"
+            dest: "/root/{{ item.dest }}"
+            mode: "0600"
+          loop:
+            - { src: cms.paasnet.lan.fullchain.crt, dest: cms-tls.crt }
+            - { src: cms.paasnet.lan.key, dest: cms-tls.key }
+          no_log: true
 
-    - name: Borrar la llave privada del disco (ya esta en el Secret)
-      ansible.builtin.file:
-        path: "{{ item }}"
-        state: absent
-      loop: [/root/cms-tls.crt, /root/cms-tls.key]
+        - name: Secret TLS para el Ingress
+          ansible.builtin.shell: |
+            {{ kubectl }} -n cms create secret tls cms-tls --cert=/root/cms-tls.crt --key=/root/cms-tls.key \
+              --dry-run=client -o yaml | {{ kubectl }} apply -f -
+
+        - name: Borrar la llave privada del disco (ya esta en el Secret)
+          ansible.builtin.file:
+            path: "{{ item }}"
+            state: absent
+          loop: [/root/cms-tls.crt, /root/cms-tls.key]
 
     # k3s instala Traefik y sus CRDs con trabajos de Helm, de forma asincrona y tras bajar
     # imagenes. Aplicar el Ingress antes falla con "no matches for kind Middleware".
@@ -89,4 +103,9 @@
     - name: Desplegar MariaDB, WordPress e Ingress
       ansible.builtin.command: "{{ kubectl }} apply -f {{ manifiestos }}/10-mariadb.yaml -f {{ manifiestos }}/20-wordpress.yaml -f {{ manifiestos }}/30-ingress.yaml"
       register: despliegue
-      changed_when: "'created' in despliegue.stdout or 'configured' in despliegue.stdout"
+      # kubectl apply informa "statefulset.apps/mariadb configured" en CADA corrida (artefacto de
+      # volumeClaimTemplates; no reinicia nada), asi que esa linea no cuenta como cambio real.
+      changed_when: >-
+        despliegue.stdout_lines
+        | reject('search', 'unchanged|statefulset.apps/mariadb configured')
+        | select('search', 'created|configured') | list | length > 0

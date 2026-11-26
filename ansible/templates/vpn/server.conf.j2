@@ -1,0 +1,35 @@
+# OpenVPN - servidor PaaS.net. Generado por Ansible.
+port {{ vpn_port | default(1194) }}
+proto tcp
+dev tap
+
+# Autenticacion mutua con certificados de nuestra CA.
+ca ca.crt
+cert vpn-server.crt
+key vpn-server.key
+dh none
+tls-crypt tc.key
+tls-version-min 1.2
+cipher AES-256-GCM
+data-ciphers AES-256-GCM:AES-128-GCM
+
+# Red de la VPN. Con "dev tap" los clientes quedan en una red Ethernet virtual
+# (capa 2) con el servidor en 10.9.0.1; el servidor enruta hacia Internet.
+server {{ vpn_subnet }} {{ vpn_netmask }}
+topology subnet
+
+# Todo el trafico de los clientes sale por este servidor.
+push "redirect-gateway def1 bypass-dhcp"
+push "dhcp-option DNS 1.1.1.1"
+push "dhcp-option DNS 1.0.0.1"
+
+# IP fija por cliente: un archivo en ccd/ con el nombre del CN del certificado.
+# La laptop siempre recibe 10.9.0.10, asi AWS sabe donde esta el puente hacia el CMS.
+client-config-dir /etc/openvpn/ccd
+
+keepalive 10 60
+user nobody
+group nogroup
+persist-key
+persist-tun
+verb 3

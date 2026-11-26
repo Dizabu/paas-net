@@ -1,0 +1,26 @@
+# Perfil OpenVPN de "{{ item }}". Generado por Ansible. Contiene su llave privada.
+client
+dev tap
+proto tcp
+remote {{ vpn_ip }} {{ vpn_port }}
+resolv-retry infinite
+nobind
+persist-key
+persist-tun
+remote-cert-tls server
+cipher AES-256-GCM
+data-ciphers AES-256-GCM:AES-128-GCM
+verb 3
+
+<ca>
+{{ lookup('file', ca_dir ~ '/ca.crt') | trim }}
+</ca>
+<cert>
+{{ lookup('file', ca_dir ~ '/issued/' ~ item ~ '.crt') | trim }}
+</cert>
+<key>
+{{ lookup('file', ca_dir ~ '/issued/' ~ item ~ '.key') | trim }}
+</key>
+<tls-crypt>
+{{ lookup('file', playbook_dir ~ '/.secrets/vpn-tc.key') | trim }}
+</tls-crypt>

@@ -1,0 +1,149 @@
+---
+# Rubro 2: VPN con IaC. Terraform crea el servidor en AWS; este playbook instala
+# OpenVPN (TCP + interfaz TAP) y genera los perfiles de los clientes.
+# Uso:  ansible-playbook -i inventory-vpn.ini vpn.yml
+
+- name: Emitir los certificados de la VPN con nuestra CA (en esta maquina)
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars:
+    ca_dir: "{{ playbook_dir }}/../ca"
+    vpn_clients: [laptop, phone]
+  tasks:
+    # La llave privada de la CA nunca sale de esta maquina: al servidor solo viaja su
+    # propio certificado y llave, mas el certificado publico de la CA.
+    - name: Certificado del servidor VPN
+      ansible.builtin.command:
+        cmd: ./issue-cert.sh vpn-server DNS:vpn-server server
+        chdir: "{{ ca_dir }}"
+        creates: "{{ ca_dir }}/issued/vpn-server.crt"
+
+    - name: Certificado de cada cliente
+      ansible.builtin.command:
+        cmd: "./issue-cert.sh {{ item }} - client"
+        chdir: "{{ ca_dir }}"
+        creates: "{{ ca_dir }}/issued/{{ item }}.crt"
+      loop: "{{ vpn_clients }}"
+
+- name: Servidor OpenVPN
+  hosts: vpn
+  become: true
+  vars:
+    ca_dir: "{{ playbook_dir }}/../ca"
+    vpn_subnet: 10.9.0.0
+    vpn_netmask: 255.255.255.0
+    out_if: "{{ ansible_default_ipv4.interface }}"
+  tasks:
+    - name: Instalar OpenVPN e iptables
+      ansible.builtin.apt:
+        name: [openvpn, iptables]
+        update_cache: true
+        cache_valid_time: 3600
+
+    - name: Instalar iptables-persistent (guarda las reglas tras reiniciar)
+      ansible.builtin.apt:
+        name: iptables-persistent
+      environment:
+        DEBIAN_FRONTEND: noninteractive
+
+    - name: Certificado de la CA, del servidor y su llave
+      ansible.builtin.copy:
+        src: "{{ item.src }}"
+        dest: "/etc/openvpn/server/{{ item.dest }}"
+        owner: root
+        group: root
+        mode: "{{ item.mode }}"
+      loop:
+        - { src: "{{ ca_dir }}/ca.crt", dest: ca.crt, mode: "0644" }
+        - { src: "{{ ca_dir }}/issued/vpn-server.crt", dest: vpn-server.crt, mode: "0644" }
+        - { src: "{{ ca_dir }}/issued/vpn-server.key", dest: vpn-server.key, mode: "0600" }
+      notify: Reiniciar OpenVPN
+
+    # tls-crypt: clave compartida que cifra tambien el canal de control, asi el
+    # servidor ignora a quien no la tenga (escaneos, ataques al handshake).
+    - name: Generar la clave tls-crypt en el servidor
+      ansible.builtin.command:
+        cmd: openvpn --genkey secret /etc/openvpn/server/tc.key
+        creates: /etc/openvpn/server/tc.key
+
+    - name: Traer la clave tls-crypt para armar los perfiles de cliente
+      ansible.builtin.fetch:
+        src: /etc/openvpn/server/tc.key
+        dest: "{{ playbook_dir }}/.secrets/vpn-tc.key"
+        flat: true
+
+    - name: Configuracion del servidor
+      ansible.builtin.template:
+        src: vpn/server.conf.j2
+        dest: /etc/openvpn/server/server.conf
+        mode: "0644"
+      notify: Reiniciar OpenVPN
+
+    - name: Carpeta de configuracion por cliente (ccd)
+      ansible.builtin.file:
+        path: /etc/openvpn/ccd
+        state: directory
+        mode: "0755"
+
+    - name: IP fija 10.9.0.10 para el cliente laptop
+      ansible.builtin.copy:
+        dest: /etc/openvpn/ccd/laptop
+        content: "ifconfig-push 10.9.0.10 255.255.255.0\n"
+        mode: "0644"
+
+    - name: Permitir el reenvio de paquetes (IP forwarding)
+      ansible.posix.sysctl:
+        name: net.ipv4.ip_forward
+        value: "1"
+        sysctl_set: true
+        state: present
+        reload: true
+
+    - name: NAT, los clientes salen a Internet con la IP del servidor
+      ansible.builtin.iptables:
+        table: nat
+        chain: POSTROUTING
+        source: "{{ vpn_subnet }}/24"
+        out_interface: "{{ out_if }}"
+        jump: MASQUERADE
+        comment: PaaS.net VPN
+      notify: Guardar reglas de iptables
+
+    - name: Arrancar OpenVPN y dejarlo activo al reiniciar
+      ansible.builtin.systemd:
+        name: openvpn-server@server
+        enabled: true
+        state: started
+
+  handlers:
+    - name: Reiniciar OpenVPN
+      ansible.builtin.systemd:
+        name: openvpn-server@server
+        state: restarted
+
+    - name: Guardar reglas de iptables
+      ansible.builtin.command: netfilter-persistent save
+
+- name: Generar los perfiles .ovpn de los clientes (en esta maquina)
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars:
+    ca_dir: "{{ playbook_dir }}/../ca"
+    vpn_clients: [laptop, phone]
+    vpn_ip: "{{ hostvars[groups['vpn'][0]].ansible_host }}"
+    vpn_port: "{{ hostvars[groups['vpn'][0]].vpn_port | default(1194) }}"
+  tasks:
+    - name: Carpeta de perfiles (contienen llaves privadas; no van al repo)
+      ansible.builtin.file:
+        path: "{{ playbook_dir }}/../clients"
+        state: directory
+        mode: "0700"
+
+    - name: Perfil .ovpn de cada cliente (certificados incluidos en el archivo)
+      ansible.builtin.template:
+        src: vpn/client.ovpn.j2
+        dest: "{{ playbook_dir }}/../clients/{{ item }}.ovpn"
+        mode: "0600"
+      loop: "{{ vpn_clients }}"

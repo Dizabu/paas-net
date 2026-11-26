@@ -1,0 +1,62 @@
+# Acceso publico al CMS. Generado por Ansible.
+#   Internet --HTTPS--> nginx (aqui, certificado de Let's Encrypt)
+#            --HTTPS por la VPN--> laptop 10.9.0.10:8443 --> CMS en Kubernetes (10.10.10.13:443)
+
+server {
+    listen 80;
+    server_name {{ public_domain }};
+
+    # Let's Encrypt valida el dominio dejando un archivo aqui.
+    location /.well-known/acme-challenge/ {
+        root /var/www/certbot;
+    }
+
+    location / {
+{% if tls_ready %}
+        return 301 https://$host$request_uri;
+{% else %}
+        return 503;   # todavia sin certificado
+{% endif %}
+    }
+}
+{% if tls_ready %}
+
+server {
+    # nginx 1.24 (Ubuntu 24.04) aun no tiene la directiva "http2 on;" (llego en 1.25.1).
+    listen 443 ssl http2;
+    server_name {{ public_domain }};
+
+    ssl_certificate     /etc/letsencrypt/live/{{ public_domain }}/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/{{ public_domain }}/privkey.pem;
+    ssl_protocols       TLSv1.2 TLSv1.3;
+
+    client_max_body_size 64m;
+
+    location / {
+        proxy_pass https://{{ cms_bridge }};
+
+        # Salto interno (por la VPN): se valida el certificado de Traefik con NUESTRA CA.
+        proxy_ssl_server_name on;
+        proxy_ssl_name cms.paasnet.lan;
+        proxy_ssl_trusted_certificate /etc/nginx/paasnet-ca.crt;
+        proxy_ssl_verify on;
+
+        # Traefik enruta por Host=cms.paasnet.lan; WordPress lee el nombre publico de X-Public-Host.
+        proxy_set_header Host cms.paasnet.lan;
+        proxy_set_header X-Public-Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+
+        proxy_connect_timeout 5s;
+        proxy_read_timeout 60s;
+        proxy_intercept_errors on;
+        error_page 502 503 504 /sin-servicio.html;
+    }
+
+    location = /sin-servicio.html {
+        internal;
+        default_type text/html;
+        return 503 '<h1>CMS no disponible</h1><p>El puente hacia el CMS (VPN) esta apagado.</p>';
+    }
+}
+{% endif %}

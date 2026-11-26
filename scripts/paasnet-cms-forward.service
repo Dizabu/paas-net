@@ -1,0 +1,13 @@
+# Servicio de usuario (no necesita sudo): puente VPN -> CMS. Ver scripts/cms_forward.py
+# Instalar:  mkdir -p ~/.config/systemd/user && cp scripts/paasnet-cms-forward.service ~/.config/systemd/user/
+#            systemctl --user daemon-reload && systemctl --user enable --now paasnet-cms-forward
+[Unit]
+Description=Puente VPN -> CMS de Kubernetes (PaaS.net)
+
+[Service]
+ExecStart=/usr/bin/python3 %h/Documents/paas-net/scripts/cms_forward.py
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=default.target

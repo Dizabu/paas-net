@@ -1,0 +1,125 @@
+---
+# Rubro 4: acceso publico al CMS con nombre de dominio (DuckDNS).
+#   Internet -> passnet-diego.duckdns.org -> AWS (nginx + Let's Encrypt) -> VPN -> laptop -> CMS (k8s)
+# Requisitos: terraform aplicado (puertos 80/443), VPN activa, scripts/cms_forward.py en la laptop.
+# Uso:  ansible-playbook -i inventory-vpn.ini public.yml
+
+- name: DuckDNS - apuntar el dominio a la IP del servidor AWS (en esta maquina)
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars:
+    token_file: "{{ playbook_dir }}/.secrets/duckdns_token"
+    aws_ip: "{{ hostvars[groups['vpn'][0]].ansible_host }}"
+  tasks:
+    - name: Existe el token de DuckDNS?
+      ansible.builtin.stat:
+        path: "{{ token_file }}"
+      register: token
+
+    - name: Actualizar el registro A de {{ public_domain }}
+      ansible.builtin.uri:
+        url: "https://www.duckdns.org/update?domains={{ duckdns_name }}&token={{ lookup('file', token_file) | trim }}&ip={{ aws_ip }}"
+        return_content: true
+      register: duck
+      failed_when: duck.content | trim != 'OK'
+      changed_when: false
+      no_log: true     # la URL lleva el token
+      when: token.stat.exists
+
+    - name: Aviso si falta el token
+      ansible.builtin.debug:
+        msg: "Sin {{ token_file }}: no se actualiza DuckDNS (el dominio ya apuntaba a {{ aws_ip }} si se creo desde la VPN)."
+      when: not token.stat.exists
+
+- name: nginx + Let's Encrypt en el servidor AWS
+  hosts: vpn
+  become: true
+  vars:
+    cms_bridge: "10.9.0.10:8443"     # puente en la laptop (scripts/cms_forward.py)
+  tasks:
+    - name: Instalar nginx y certbot
+      ansible.builtin.apt:
+        name: [nginx, certbot]
+        update_cache: true
+        cache_valid_time: 3600
+
+    - name: Carpeta para la validacion de Let's Encrypt
+      ansible.builtin.file:
+        path: /var/www/certbot
+        state: directory
+        mode: "0755"
+
+    - name: Certificado de nuestra CA (para validar el salto interno por la VPN)
+      ansible.builtin.copy:
+        src: "{{ playbook_dir }}/../ca/ca.crt"
+        dest: /etc/nginx/paasnet-ca.crt
+        mode: "0644"
+      notify: Recargar nginx
+
+    - name: Quitar el sitio por defecto de nginx
+      ansible.builtin.file:
+        path: /etc/nginx/sites-enabled/default
+        state: absent
+      notify: Recargar nginx
+
+    # Se hace en dos pasadas: sin certificado nginx solo atiende el desafio del puerto 80;
+    # con certificado se agrega el bloque HTTPS.
+    - name: Existe ya el certificado?
+      ansible.builtin.stat:
+        path: "/etc/letsencrypt/live/{{ public_domain }}/fullchain.pem"
+      register: cert
+
+    - name: Configuracion de nginx (paso 1)
+      ansible.builtin.template:
+        src: public/nginx-cms.conf.j2
+        dest: /etc/nginx/sites-available/cms
+        mode: "0644"
+      vars:
+        tls_ready: "{{ cert.stat.exists }}"
+      notify: Recargar nginx
+
+    - name: Activar el sitio
+      ansible.builtin.file:
+        src: /etc/nginx/sites-available/cms
+        dest: /etc/nginx/sites-enabled/cms
+        state: link
+      notify: Recargar nginx
+
+    - name: Aplicar nginx antes de pedir el certificado
+      ansible.builtin.meta: flush_handlers
+
+    - name: Pedir el certificado a Let's Encrypt (terminos aceptados por el usuario; sin correo)
+      ansible.builtin.command: >
+        certbot certonly --webroot -w /var/www/certbot -d {{ public_domain }}
+        --non-interactive --agree-tos --register-unsafely-without-email
+      args:
+        creates: "/etc/letsencrypt/live/{{ public_domain }}/fullchain.pem"
+
+    - name: Existe el certificado ahora?
+      ansible.builtin.stat:
+        path: "/etc/letsencrypt/live/{{ public_domain }}/fullchain.pem"
+      register: cert2
+
+    - name: Configuracion de nginx (paso 2, con HTTPS)
+      ansible.builtin.template:
+        src: public/nginx-cms.conf.j2
+        dest: /etc/nginx/sites-available/cms
+        mode: "0644"
+      vars:
+        tls_ready: "{{ cert2.stat.exists }}"
+      notify: Recargar nginx
+
+    # Al renovar, certbot recarga nginx para usar el certificado nuevo.
+    - name: Hook de renovacion
+      ansible.builtin.copy:
+        dest: /etc/letsencrypt/renewal-hooks/deploy/recargar-nginx.sh
+        content: "#!/bin/sh\nsystemctl reload nginx\n"
+        mode: "0755"
+
+  handlers:
+    - name: Recargar nginx
+      ansible.builtin.systemd:
+        name: nginx
+        state: reloaded
+        enabled: true

@@ -1,0 +1,32 @@
+# Publicacion del CMS: Traefik (incluido en k3s) termina TLS con un certificado de nuestra CA
+# (Secret "cms-tls", creado por Ansible) y redirige HTTP a HTTPS.
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: redirect-https
+  namespace: cms
+spec:
+  redirectScheme:
+    scheme: https
+    permanent: true
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: wordpress
+  namespace: cms
+  annotations:
+    traefik.ingress.kubernetes.io/router.middlewares: cms-redirect-https@kubernetescrd
+spec:
+  ingressClassName: traefik
+  tls:
+    - hosts: [cms.paasnet.lan]
+      secretName: cms-tls
+  rules:
+    - host: cms.paasnet.lan
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service: { name: wordpress, port: { number: 80 } }

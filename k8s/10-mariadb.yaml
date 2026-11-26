@@ -1,0 +1,59 @@
+# Base de datos del CMS: MariaDB como StatefulSet con disco persistente.
+# Las credenciales vienen del Secret "db-credentials" (lo crea Ansible; no esta en el repo).
+apiVersion: v1
+kind: Service
+metadata:
+  name: mariadb
+  namespace: cms
+spec:
+  clusterIP: None            # headless: el pod se alcanza como mariadb.cms.svc
+  selector: { app: mariadb }
+  ports:
+    - { name: mysql, port: 3306 }
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: mariadb
+  namespace: cms
+spec:
+  serviceName: mariadb
+  replicas: 1
+  selector:
+    matchLabels: { app: mariadb }
+  template:
+    metadata:
+      labels: { app: mariadb }
+    spec:
+      containers:
+        - name: mariadb
+          image: mariadb:10.11
+          ports:
+            - { name: mysql, containerPort: 3306 }
+          env:
+            - name: MARIADB_ROOT_PASSWORD
+              valueFrom: { secretKeyRef: { name: db-credentials, key: root-password } }
+            - name: MARIADB_DATABASE
+              value: wordpress
+            - name: MARIADB_USER
+              value: wp
+            - name: MARIADB_PASSWORD
+              valueFrom: { secretKeyRef: { name: db-credentials, key: password } }
+          readinessProbe:
+            exec:
+              command: ["healthcheck.sh", "--connect", "--innodb_initialized"]
+            initialDelaySeconds: 10
+            periodSeconds: 10
+          resources:
+            requests: { memory: 256Mi, cpu: 100m }
+            limits: { memory: 512Mi }
+          volumeMounts:
+            - { name: data, mountPath: /var/lib/mysql }
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes: ["ReadWriteOnce"]
+        storageClassName: local-path   # provisionador incluido en k3s
+        resources:
+          requests: { storage: 1Gi }

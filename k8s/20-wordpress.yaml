@@ -1,0 +1,73 @@
+# El CMS: WordPress (Apache + PHP) con sus archivos en un disco persistente.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: wordpress-data
+  namespace: cms
+spec:
+  accessModes: ["ReadWriteOnce"]
+  storageClassName: local-path
+  resources:
+    requests: { storage: 1Gi }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: wordpress
+  namespace: cms
+spec:
+  selector: { app: wordpress }
+  ports:
+    - { name: http, port: 80, targetPort: 80 }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: wordpress
+  namespace: cms
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate       # el disco es ReadWriteOnce: no puede haber dos pods a la vez
+  selector:
+    matchLabels: { app: wordpress }
+  template:
+    metadata:
+      labels: { app: wordpress }
+    spec:
+      containers:
+        - name: wordpress
+          image: wordpress:6-apache
+          ports:
+            - { name: http, containerPort: 80 }
+          env:
+            - { name: WORDPRESS_DB_HOST, value: mariadb.cms.svc }
+            - { name: WORDPRESS_DB_NAME, value: wordpress }
+            - { name: WORDPRESS_DB_USER, value: wp }
+            - name: WORDPRESS_DB_PASSWORD
+              valueFrom: { secretKeyRef: { name: db-credentials, key: password } }
+            # El TLS termina fuera de WordPress: el Ingress (acceso interno) o nginx en AWS (acceso
+            # publico). WordPress arma sus URLs con el nombre por el que llego el visitante, pero solo
+            # si esta en la lista de permitidos (evita que un encabezado falso cambie las URLs).
+            # nginx envia el nombre publico en X-Public-Host; Traefik reescribe X-Forwarded-Host,
+            # por eso se usa un encabezado propio.
+            - name: WORDPRESS_CONFIG_EXTRA
+              value: |
+                if (isset($_SERVER['HTTP_X_FORWARDED_PROTO']) && $_SERVER['HTTP_X_FORWARDED_PROTO'] === 'https') { $_SERVER['HTTPS'] = 'on'; }
+                $permitidos = array('cms.paasnet.lan', 'passnet-diego.duckdns.org');
+                $host = isset($_SERVER['HTTP_X_PUBLIC_HOST']) ? $_SERVER['HTTP_X_PUBLIC_HOST'] : (isset($_SERVER['HTTP_HOST']) ? $_SERVER['HTTP_HOST'] : '');
+                if (!in_array($host, $permitidos, true)) { $host = 'cms.paasnet.lan'; }
+                define('WP_HOME', 'https://' . $host);
+                define('WP_SITEURL', 'https://' . $host);
+          readinessProbe:
+            httpGet: { path: /wp-login.php, port: 80 }
+            initialDelaySeconds: 15
+            periodSeconds: 10
+          resources:
+            requests: { memory: 128Mi, cpu: 100m }
+            limits: { memory: 512Mi }
+          volumeMounts:
+            - { name: html, mountPath: /var/www/html }
+      volumes:
+        - name: html
+          persistentVolumeClaim: { claimName: wordpress-data }

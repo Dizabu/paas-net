@@ -1,0 +1,92 @@
+---
+# Rubro 3: CMS en Kubernetes. Instala k3s en la VM "k8s" y despliega WordPress + MariaDB
+# con los manifiestos de ../k8s. Uso:  ansible-playbook k8s.yml
+
+- name: Certificado del CMS con nuestra CA (en esta maquina)
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  tasks:
+    - name: Emitir cms.paasnet.lan
+      ansible.builtin.command:
+        cmd: ./issue-cert.sh cms.paasnet.lan DNS:cms.paasnet.lan,IP:10.10.10.13
+        chdir: "{{ playbook_dir }}/../ca"
+        creates: "{{ playbook_dir }}/../ca/issued/cms.paasnet.lan.crt"
+
+- name: Kubernetes (k3s) con WordPress y MariaDB
+  hosts: k8s
+  become: true
+  vars:
+    kubectl: /usr/local/bin/k3s kubectl
+    manifiestos: /opt/paasnet-k8s
+    db_root_pass: "{{ lookup('password', playbook_dir + '/.secrets/k8s_db_root length=24 chars=ascii_letters,digits') }}"
+    db_pass: "{{ lookup('password', playbook_dir + '/.secrets/k8s_db_pass length=24 chars=ascii_letters,digits') }}"
+  tasks:
+    # --disable metrics-server: ahorra RAM y espacio, no hace falta aqui.
+    # Se conservan traefik (Ingress) y local-path (discos persistentes), que si se usan.
+    - name: Instalar k3s (servidor de un solo nodo)
+      ansible.builtin.shell: |
+        curl -sfL https://get.k3s.io | \
+          INSTALL_K3S_EXEC="server --disable metrics-server --write-kubeconfig-mode 644 --tls-san 10.10.10.13" sh -
+      args:
+        creates: /usr/local/bin/k3s
+
+    - name: Esperar a que el nodo este Ready
+      ansible.builtin.command: "{{ kubectl }} wait --for=condition=Ready node --all --timeout=180s"
+      changed_when: false
+
+    - name: Copiar los manifiestos
+      ansible.builtin.copy:
+        src: "{{ playbook_dir }}/../k8s/"
+        dest: "{{ manifiestos }}/"
+        mode: "0644"
+
+    - name: Namespace
+      ansible.builtin.command: "{{ kubectl }} apply -f {{ manifiestos }}/00-namespace.yaml"
+      register: ns
+      changed_when: "'created' in ns.stdout"
+
+    # Los Secrets se crean desde aqui y NUNCA estan en el repo. "dry-run | apply" los hace idempotentes.
+    - name: Secret con las credenciales de la base de datos
+      ansible.builtin.shell: |
+        {{ kubectl }} -n cms create secret generic db-credentials \
+          --from-literal=root-password='{{ db_root_pass }}' \
+          --from-literal=password='{{ db_pass }}' \
+          --dry-run=client -o yaml | {{ kubectl }} apply -f -
+      no_log: true
+
+    - name: Subir el certificado y la llave (temporalmente)
+      ansible.builtin.copy:
+        src: "{{ playbook_dir }}/../ca/issued/{{ item.src }}"
+        dest: "/root/{{ item.dest }}"
+        mode: "0600"
+      loop:
+        - { src: cms.paasnet.lan.fullchain.crt, dest: cms-tls.crt }
+        - { src: cms.paasnet.lan.key, dest: cms-tls.key }
+      no_log: true
+
+    - name: Secret TLS para el Ingress
+      ansible.builtin.shell: |
+        {{ kubectl }} -n cms create secret tls cms-tls --cert=/root/cms-tls.crt --key=/root/cms-tls.key \
+          --dry-run=client -o yaml | {{ kubectl }} apply -f -
+
+    - name: Borrar la llave privada del disco (ya esta en el Secret)
+      ansible.builtin.file:
+        path: "{{ item }}"
+        state: absent
+      loop: [/root/cms-tls.crt, /root/cms-tls.key]
+
+    # k3s instala Traefik y sus CRDs con trabajos de Helm, de forma asincrona y tras bajar
+    # imagenes. Aplicar el Ingress antes falla con "no matches for kind Middleware".
+    - name: Esperar a que k3s registre los CRDs de Traefik
+      ansible.builtin.command: "{{ kubectl }} get crd middlewares.traefik.io"
+      register: crd
+      until: crd.rc == 0
+      retries: 90
+      delay: 10
+      changed_when: false
+
+    - name: Desplegar MariaDB, WordPress e Ingress
+      ansible.builtin.command: "{{ kubectl }} apply -f {{ manifiestos }}/10-mariadb.yaml -f {{ manifiestos }}/20-wordpress.yaml -f {{ manifiestos }}/30-ingress.yaml"
+      register: despliegue
+      changed_when: "'created' in despliegue.stdout or 'configured' in despliegue.stdout"

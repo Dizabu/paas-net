@@ -7,7 +7,7 @@
 | BD, servidor web y CMS sin contenedores | Funciona. WordPress responde por HTTPS usando la base de datos de otra VM. **Falta completar el instalador de WordPress en el navegador.** | Sitio instalado y respondiendo por HTTPS con la CA propia; TLS 1.0 y 1.1 rechazados, 1.2 y 1.3 aceptados; la VM `web` ve la base remota; el usuario `wp` solo entra desde la IP de `web` y `root` no entra por la red |
 | VPN con IaC | Funciona desde la laptop (TCP + TAP). **No se probó el perfil del teléfono.** | `curl https://ifconfig.me` devolvió la IP de AWS con la VPN activa; segunda ejecución de Ansible con `changed=0` |
 | CMS con Kubernetes | Funciona: WordPress + MariaDB con discos persistentes e Ingress HTTPS. | Los pods se recrearon solos tras borrarlos y el sitio volvió a responder en unos 25 segundos |
-| Acceso público con dominio | Funciona: `https://passnet-diego.duckdns.org` con certificado de Let's Encrypt. **Depende de que la laptop esté conectada a la VPN.** | Certificado válido sin pasar la CA propia; el puerto 80 redirige; con el puente apagado se muestra un aviso claro; simulacro de renovación exitoso |
+| Acceso público con dominio | Funciona: `https://passnet-diego.duckdns.org` con certificado de Let's Encrypt. **Depende de que la laptop esté conectada a la VPN.** | Certificado válido sin pasar la CA propia; el puerto 80 redirige; con el puente apagado se muestra un aviso claro; simulacro de renovación exitoso; **verificado desde un iPhone** (Safari, HTTP/2, desde la IP pública de la casa y sin la VPN): el registro de nginx en AWS muestra la página y sus recursos con respuesta 200 |
 | 6 servicios con Docker Compose | Funcionan los seis. | `scripts/check_services.py` → 6/6 correctos |
 | Documentación | Este documento. | — |
 

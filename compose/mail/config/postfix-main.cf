@@ -1,0 +1,5 @@
+# Personalizacion de Postfix (docker-mailserver la agrega a main.cf al arrancar).
+# El correo dirigido a lists.paasnet.lan no es de un buzon local: se reenvia al
+# contenedor de Schleuder (lists.paasnet.lan, 172.30.0.26), que hace de lista cifrada.
+relay_domains = lists.paasnet.lan
+transport_maps = texthash:/tmp/docker-mailserver/postfix-transport.cf

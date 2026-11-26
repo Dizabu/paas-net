@@ -1,0 +1,162 @@
+# Rubro 5: servicios con Docker Compose (PaaS.net).
+#   www   nginx con HTTPS (certificado de nuestra CA) y reverse proxy a OwnCloud
+#   dns   BIND con la zona paasnet.lan
+#   dhcp  ISC dhcpd
+#   owncloud (+ MariaDB + Redis)
+#   mail  Postfix + Dovecot (docker-mailserver)
+#   schleuder  lista de correo cifrada (Schleuder + Postfix)
+#
+# Todos viven en la red paasnet-compose (172.30.0.0/24) con IP fija: el host llega
+# directo a esas IPs, asi no chocan con los puertos que ya usa la maquina.
+# Antes de levantar: ./init.sh  (genera contrasenas, certificados y cuentas de correo)
+
+name: paasnet
+
+networks:
+  paas:
+    name: paasnet-compose
+    ipam:
+      config:
+        - subnet: 172.30.0.0/24
+          gateway: 172.30.0.1
+          # Docker solo reparte automaticamente desde aqui; asi no pisa el rango
+          # de DHCP (.100-.150) ni las IPs fijas de los servicios.
+          ip_range: 172.30.0.192/26
+
+services:
+  www:
+    image: nginx:latest
+    container_name: paas-www
+    restart: unless-stopped
+    networks:
+      paas: { ipv4_address: 172.30.0.10 }
+    volumes:
+      - ./web/nginx.conf:/etc/nginx/conf.d/default.conf:ro
+      - ./web/html:/usr/share/nginx/html:ro
+      - ../ca/issued/www.paasnet.lan.fullchain.crt:/etc/nginx/tls/server.crt:ro
+      - ../ca/issued/www.paasnet.lan.key:/etc/nginx/tls/server.key:ro
+
+  dns:
+    build: ./dns
+    container_name: paas-dns
+    restart: unless-stopped
+    networks:
+      paas: { ipv4_address: 172.30.0.53 }
+    volumes:
+      - ./dns/zones:/etc/bind/zones:ro
+
+  dhcp:
+    build: ./dhcp
+    container_name: paas-dhcp
+    restart: unless-stopped
+    cap_add: [NET_ADMIN, NET_RAW] # dhcpd usa sockets crudos para responder a broadcasts
+    networks:
+      paas: { ipv4_address: 172.30.0.67 }
+
+  owncloud-db:
+    image: mariadb:10.11
+    container_name: paas-owncloud-db
+    restart: unless-stopped
+    networks:
+      paas: { ipv4_address: 172.30.0.21 }
+    environment:
+      MYSQL_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:?corra ./init.sh}
+      MYSQL_DATABASE: owncloud
+      MYSQL_USER: owncloud
+      MYSQL_PASSWORD: ${DB_PASSWORD:?corra ./init.sh}
+    volumes:
+      - owncloud-db:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  owncloud-redis:
+    image: redis:7-alpine
+    container_name: paas-owncloud-redis
+    restart: unless-stopped
+    networks:
+      paas: { ipv4_address: 172.30.0.22 }
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  owncloud:
+    image: owncloud/server:10.15
+    container_name: paas-owncloud
+    restart: unless-stopped
+    depends_on:
+      owncloud-db: { condition: service_healthy }
+      owncloud-redis: { condition: service_healthy }
+    networks:
+      paas: { ipv4_address: 172.30.0.20 }
+    environment:
+      OWNCLOUD_DOMAIN: cloud.paasnet.lan
+      OWNCLOUD_TRUSTED_DOMAINS: cloud.paasnet.lan,172.30.0.10,172.30.0.20
+      OWNCLOUD_DB_TYPE: mysql
+      OWNCLOUD_DB_HOST: owncloud-db
+      OWNCLOUD_DB_NAME: owncloud
+      OWNCLOUD_DB_USERNAME: owncloud
+      OWNCLOUD_DB_PASSWORD: ${DB_PASSWORD:?corra ./init.sh}
+      OWNCLOUD_MYSQL_UTF8MB4: "true"
+      OWNCLOUD_ADMIN_USERNAME: admin
+      OWNCLOUD_ADMIN_PASSWORD: ${OWNCLOUD_ADMIN_PASSWORD:?corra ./init.sh}
+      OWNCLOUD_REDIS_ENABLED: "true"
+      OWNCLOUD_REDIS_HOST: owncloud-redis
+      # Detras del reverse proxy HTTPS de nginx.
+      OWNCLOUD_OVERWRITE_PROTOCOL: https
+    volumes:
+      - owncloud-files:/mnt/data
+
+  mail:
+    image: ghcr.io/docker-mailserver/docker-mailserver:15
+    container_name: paas-mail
+    hostname: mail.paasnet.lan
+    restart: unless-stopped
+    networks:
+      paas: { ipv4_address: 172.30.0.25 }
+    environment:
+      OVERRIDE_HOSTNAME: mail.paasnet.lan
+      POSTMASTER_ADDRESS: postmaster@paasnet.lan
+      # Sin antivirus ni antispam: son pesados y no hacen falta para la demostracion.
+      ENABLE_RSPAMD: 0
+      ENABLE_CLAMAV: 0
+      ENABLE_AMAVIS: 0
+      ENABLE_SPAMASSASSIN: 0
+      ENABLE_POSTGREY: 0
+      ENABLE_FAIL2BAN: 0
+      ONE_DIR: 1
+      SSL_TYPE: manual
+      SSL_CERT_PATH: /tmp/ssl/mail.crt
+      SSL_KEY_PATH: /tmp/ssl/mail.key
+    volumes:
+      - ./mail/config:/tmp/docker-mailserver
+      - mail-data:/var/mail
+      - mail-state:/var/mail-state
+      - mail-logs:/var/log/mail
+      - ../ca/issued/mail.paasnet.lan.fullchain.crt:/tmp/ssl/mail.crt:ro
+      - ../ca/issued/mail.paasnet.lan.key:/tmp/ssl/mail.key:ro
+
+  schleuder:
+    build: ./schleuder
+    container_name: paas-schleuder
+    hostname: lists.paasnet.lan
+    restart: unless-stopped
+    depends_on: [mail]
+    networks:
+      paas: { ipv4_address: 172.30.0.26 }
+    volumes:
+      - schleuder-data:/var/lib/schleuder
+      - schleuder-log:/var/log/schleuder
+
+volumes:
+  owncloud-db:
+  owncloud-files:
+  mail-data:
+  mail-state:
+  mail-logs:
+  schleuder-data:
+  schleuder-log:

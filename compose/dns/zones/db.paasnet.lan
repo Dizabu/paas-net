@@ -1,0 +1,26 @@
+; Zona directa de paasnet.lan. Al editarla, subir el serial (AAAAMMDDNN).
+$TTL 3600
+@       IN SOA  ns1.paasnet.lan. admin.paasnet.lan. (
+                2026112601 ; serial
+                3600       ; refresh
+                900        ; retry
+                604800     ; expire
+                300 )      ; negative cache TTL
+        IN NS   ns1.paasnet.lan.
+        IN MX   10 mail.paasnet.lan.
+
+; --- Servicios en Docker Compose (172.30.0.0/24)
+ns1       IN A  172.30.0.53
+www       IN A  172.30.0.10
+cloud     IN A  172.30.0.10   ; OwnCloud se publica por el reverse proxy de nginx
+mail      IN A  172.30.0.25
+lists     IN A  172.30.0.26
+
+; --- VMs (10.10.10.0/24)
+db        IN A  10.10.10.11
+web       IN A  10.10.10.12
+wordpress IN A  10.10.10.12
+cms       IN A  10.10.10.13   ; WordPress en Kubernetes (k3s, Ingress Traefik)
+
+; --- VPN en AWS
+vpn       IN A  98.94.149.10

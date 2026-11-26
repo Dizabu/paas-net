@@ -1,0 +1,9 @@
+; Zona inversa de 172.30.0.0/24
+$TTL 3600
+@   IN SOA  ns1.paasnet.lan. admin.paasnet.lan. ( 2026112501 3600 900 604800 300 )
+    IN NS   ns1.paasnet.lan.
+
+53  IN PTR  ns1.paasnet.lan.
+10  IN PTR  www.paasnet.lan.
+25  IN PTR  mail.paasnet.lan.
+26  IN PTR  lists.paasnet.lan.

@@ -1,0 +1,55 @@
+# Configuracion de la entidad certificadora (CA) propia de PaaS.net.
+# CA_DIR y SAN llegan por variable de entorno desde los scripts setup-ca.sh e issue-cert.sh.
+
+[ ca ]
+default_ca = CA_default
+
+[ CA_default ]
+dir             = $ENV::CA_DIR
+new_certs_dir   = $dir/db/newcerts
+database        = $dir/db/index.txt
+serial          = $dir/db/serial
+private_key     = $dir/private/ca.key
+certificate     = $dir/ca.crt
+default_md      = sha256
+default_days    = 825
+policy          = policy_cn
+unique_subject  = no
+copy_extensions = none
+
+[ policy_cn ]
+organizationName = optional
+commonName       = supplied
+
+[ req ]
+distinguished_name = req_dn
+prompt             = no
+string_mask        = utf8only
+
+[ req_dn ]
+CN = placeholder
+
+# Extensiones del certificado raiz de la CA.
+[ v3_ca ]
+subjectKeyIdentifier   = hash
+authorityKeyIdentifier = keyid:always,issuer
+basicConstraints       = critical, CA:true, pathlen:0
+keyUsage               = critical, keyCertSign, cRLSign
+
+# Extensiones de los certificados de servidor. Los navegadores modernos ignoran el CN
+# y solo miran subjectAltName, por eso el SAN es obligatorio.
+[ v3_server ]
+basicConstraints       = critical, CA:false
+subjectKeyIdentifier   = hash
+authorityKeyIdentifier = keyid,issuer
+keyUsage               = critical, digitalSignature, keyEncipherment
+extendedKeyUsage       = serverAuth
+subjectAltName         = $ENV::SAN
+
+# Certificados de cliente (usuarios de la VPN). Sin SAN: se identifican por el CN.
+[ v3_client ]
+basicConstraints       = critical, CA:false
+subjectKeyIdentifier   = hash
+authorityKeyIdentifier = keyid,issuer
+keyUsage               = critical, digitalSignature
+extendedKeyUsage       = clientAuth

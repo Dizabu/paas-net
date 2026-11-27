@@ -59,6 +59,9 @@ spec:
                 if (!in_array($host, $permitidos, true)) { $host = 'cms.paasnet.lan'; }
                 define('WP_HOME', 'https://' . $host);
                 define('WP_SITEURL', 'https://' . $host);
+                // La version la fija la imagen: sin actualizador interno (el codigo vive en un disco persistente
+                // y WordPress podria cambiarlo solo y dejar la base de datos a medio migrar).
+                define('AUTOMATIC_UPDATER_DISABLED', true);
           readinessProbe:
             httpGet: { path: /wp-login.php, port: 80 }
             initialDelaySeconds: 15

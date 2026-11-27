@@ -19,6 +19,10 @@ define( 'FORCE_SSL_ADMIN', true );
 $table_prefix = 'wp_';
 define( 'WP_DEBUG', false );
 
+// Sin actualizaciones automaticas: la version la fija Ansible (wp_url). WordPress se actualizo solo
+// de 6.8 a 7.1.5 y dejo el panel pidiendo migrar la base de datos; asi el despliegue es reproducible.
+define( 'AUTOMATIC_UPDATER_DISABLED', true );
+
 if ( ! defined( 'ABSPATH' ) ) {
     define( 'ABSPATH', __DIR__ . '/' );
 }

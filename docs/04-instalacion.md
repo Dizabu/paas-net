@@ -59,7 +59,7 @@ cd ansible && ansible-playbook site.yml
 escuche en `10.10.10.11` (el nombre empieza con `zz-` porque `mysqld.cnf` de Ubuntu fija
 `127.0.0.1` y el último archivo leído gana); crea la base `wordpress` y el usuario `wp@10.10.10.12`.
 
-**VM `web` (Apache + PHP).** Instala Apache, PHP 8.3 y el cliente de MySQL; descarga WordPress 6.8 a
+**VM `web` (Apache + PHP).** Instala Apache, PHP 8.3 y el cliente de MySQL; descarga WordPress 6.8 (versión fijada en `group_vars/all.yml`) a
 `/var/www/wordpress`; genera `wp-config.php` apuntando a la base remota con sus claves únicas;
 copia el certificado de la CA y la llave del servidor; activa `mod_ssl` y `mod_rewrite`; configura el
 puerto 80 para redirigir a HTTPS y el 443 con TLS 1.2 y 1.3.

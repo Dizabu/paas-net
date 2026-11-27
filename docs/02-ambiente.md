@@ -33,7 +33,7 @@
 | Servicio | Software y versión |
 |---|---|
 | VM `db` | MySQL 8.0.46 |
-| VM `web` | Apache 2.4.58, PHP 8.3.6, WordPress 6.8 |
+| VM `web` | Apache 2.4.58, PHP 8.3.6, WordPress 7.1.5 (Ansible instala la 6.8; el actualizador automático la subió el 27-nov y luego se desactivó) |
 | Kubernetes | MariaDB 10.11, WordPress 6 (imagen `wordpress:6-apache`), Traefik 3.7 |
 | Servidor AWS | Ubuntu 24.04, OpenVPN 2.6.19, nginx 1.24.0, certbot 2.9.0 |
 | `www` | nginx 1.31 |

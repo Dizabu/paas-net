@@ -75,7 +75,7 @@ Después, **publicar una entrada nueva** y comprobar que quedó guardada en la b
 
 ```bash
 # 1.7 La entrada aparece en la base de datos de la VM db
-vm 11 'sudo mysql -e "SELECT ID,post_title,post_status FROM wordpress.wp_posts WHERE post_type=\"post\" ORDER BY ID DESC LIMIT 3"'
+vm 11 'sudo mysql -e "SELECT ID,post_title,post_date FROM wordpress.wp_posts WHERE post_type=\"post\" AND post_status=\"publish\" ORDER BY ID DESC LIMIT 5"'
 ```
 
 ---
@@ -145,6 +145,9 @@ vm 13 'sudo k3s kubectl -n cms get secret'
 # 3.4 Autorrecuperación: se borra el pod de WordPress y Kubernetes lo recrea solo (≈20 s)
 vm 13 'sudo k3s kubectl -n cms delete pod -l app=wordpress'
 vm 13 'sudo k3s kubectl -n cms get pods'
+
+# 3.6 La entrada publicada está en MariaDB, DENTRO del clúster (otro pod, con disco propio)
+vm 13 "sudo k3s kubectl -n cms exec mariadb-0 -- sh -c 'mariadb -uroot -p\"\$MARIADB_ROOT_PASSWORD\" -e \"SELECT ID,post_title,post_date FROM wordpress.wp_posts WHERE post_type=\\\"post\\\" AND post_status=\\\"publish\\\" ORDER BY ID DESC LIMIT 5\"'"
 ```
 
 **En el navegador:** `https://cms.paasnet.lan` (candado y la entrada de ejemplo). Tras borrar el pod, recargar:

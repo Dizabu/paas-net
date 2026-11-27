@@ -17,7 +17,6 @@ from __future__ import annotations
 
 import argparse
 import asyncio
-import errno
 import logging
 
 log = logging.getLogger("cms_forward")
@@ -55,9 +54,9 @@ async def servir(bind: str, puerto: int, host: str, destino: int) -> None:
             servidor = await asyncio.start_server(
                 lambda r, w: atender(r, w, host, destino), bind, puerto, reuse_address=True)
         except OSError as e:
-            if e.errno != errno.EADDRNOTAVAIL:
-                raise
-            log.info("esperando a que la VPN asigne %s ...", bind)
+            # Sin la IP de la VPN, asyncio lanza "could not bind on any address" (sin errno), por eso
+            # no se filtra por codigo: cualquier fallo al escuchar se reintenta hasta que aparezca la IP.
+            log.info("esperando a que la VPN asigne %s (%s)", bind, e)
             await asyncio.sleep(5)
             continue
         log.info("escuchando en %s:%s -> %s:%s", bind, puerto, host, destino)

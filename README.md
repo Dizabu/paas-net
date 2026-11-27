@@ -182,3 +182,19 @@ antes de libvirt (`scripts/paasnet-kvm.service`):
 ```bash
 sudo cp scripts/paasnet-kvm.service /etc/systemd/system/ && sudo systemctl daemon-reload && sudo systemctl enable paasnet-kvm.service
 ```
+
+## Resolución de nombres y navegador
+
+Los nombres `*.paasnet.lan` los resuelve el BIND del proyecto (172.30.0.53), pero la laptop no lo usa por
+defecto; para abrir los sitios desde el navegador basta con agregarlos a `/etc/hosts`:
+
+```bash
+printf '10.10.10.12 wordpress.paasnet.lan\n10.10.10.13 cms.paasnet.lan\n172.30.0.10 www.paasnet.lan cloud.paasnet.lan\n172.30.0.25 mail.paasnet.lan\n' | sudo tee -a /etc/hosts
+```
+
+Para que el navegador no avise del certificado hay que confiar en la CA del proyecto (`ca/ca.crt`). El
+sistema la usa tras `update-ca-certificates` (ver `docs/04-instalacion.md`), pero **Firefox tiene su propio
+almacén**: *Ajustes → Privacidad y seguridad → Ver certificados → Autoridades → Importar*, y marcar
+«confiar para identificar sitios web».
+
+La guía para la defensa está en `docs/guia-defensa.md`.

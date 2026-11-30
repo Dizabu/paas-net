@@ -1,0 +1,31 @@
+# OpenVPN - segundo servidor, con interfaz TUN (para los telefonos). Generado por Ansible.
+# El primero (server.conf) usa TAP y el puerto 1194; las apps moviles de OpenVPN solo soportan TUN,
+# asi que este atiende en otro puerto con su propia red (10.9.1.0/24, capa 3 enrutada).
+port {{ vpn_tun_port }}
+proto tcp
+dev tun
+
+# Mismas credenciales y misma CA que el servidor TAP.
+ca ca.crt
+cert vpn-server.crt
+key vpn-server.key
+dh none
+tls-crypt tc.key
+tls-version-min 1.2
+cipher AES-256-GCM
+data-ciphers AES-256-GCM:AES-128-GCM
+
+server {{ vpn_tun_subnet }} {{ vpn_netmask }}
+topology subnet
+
+# Todo el trafico del telefono sale por este servidor (la IP publica pasa a ser la de AWS).
+push "redirect-gateway def1 bypass-dhcp"
+push "dhcp-option DNS 1.1.1.1"
+push "dhcp-option DNS 1.0.0.1"
+
+keepalive 10 60
+user nobody
+group nogroup
+persist-key
+persist-tun
+verb 3

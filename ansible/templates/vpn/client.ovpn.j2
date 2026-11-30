@@ -1,8 +1,8 @@
-# Perfil OpenVPN de "{{ item }}". Generado por Ansible. Contiene su llave privada.
+# Perfil OpenVPN de "{{ item.name }}". Generado por Ansible. Contiene su llave privada.
 client
-dev tap
+dev {{ item.dev }}
 proto tcp
-remote {{ vpn_ip }} {{ vpn_port }}
+remote {{ vpn_ip }} {{ item.port }}
 resolv-retry infinite
 nobind
 persist-key
@@ -16,10 +16,10 @@ verb 3
 {{ lookup('file', ca_dir ~ '/ca.crt') | trim }}
 </ca>
 <cert>
-{{ lookup('file', ca_dir ~ '/issued/' ~ item ~ '.crt') | trim }}
+{{ lookup('file', ca_dir ~ '/issued/' ~ item.name ~ '.crt') | trim }}
 </cert>
 <key>
-{{ lookup('file', ca_dir ~ '/issued/' ~ item ~ '.key') | trim }}
+{{ lookup('file', ca_dir ~ '/issued/' ~ item.name ~ '.key') | trim }}
 </key>
 <tls-crypt>
 {{ lookup('file', playbook_dir ~ '/.secrets/vpn-tc.key') | trim }}

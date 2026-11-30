@@ -1,6 +1,6 @@
 ---
 # Rubro 2: VPN con IaC. Terraform crea el servidor en AWS; este playbook instala
-# OpenVPN (TCP + interfaz TAP) y genera los perfiles de los clientes.
+# OpenVPN (TCP; TAP para la laptop en el 1194 y TUN para el telefono en el 1195) y genera los perfiles.
 # Uso:  ansible-playbook -i inventory-vpn.ini vpn.yml
 
 - name: Emitir los certificados de la VPN con nuestra CA (en esta maquina)
@@ -32,6 +32,7 @@
   vars:
     ca_dir: "{{ playbook_dir }}/../ca"
     vpn_subnet: 10.9.0.0
+    vpn_tun_subnet: 10.9.1.0      # servidor TUN (telefonos)
     vpn_netmask: 255.255.255.0
     out_if: "{{ ansible_default_ipv4.interface }}"
   tasks:
@@ -80,6 +81,13 @@
         mode: "0644"
       notify: Reiniciar OpenVPN
 
+    - name: Configuracion del servidor TUN (telefonos)
+      ansible.builtin.template:
+        src: vpn/server-tun.conf.j2
+        dest: /etc/openvpn/server/tun.conf
+        mode: "0644"
+      notify: Reiniciar OpenVPN TUN
+
     - name: Carpeta de configuracion por cliente (ccd)
       ansible.builtin.file:
         path: /etc/openvpn/ccd
@@ -110,6 +118,22 @@
         comment: PaaS.net VPN
       notify: Guardar reglas de iptables
 
+    - name: NAT, los clientes TUN tambien salen con la IP del servidor
+      ansible.builtin.iptables:
+        table: nat
+        chain: POSTROUTING
+        source: "{{ vpn_tun_subnet }}/24"
+        out_interface: "{{ out_if }}"
+        jump: MASQUERADE
+        comment: PaaS.net VPN TUN
+      notify: Guardar reglas de iptables
+
+    - name: Arrancar OpenVPN (TUN) y dejarlo activo al reiniciar
+      ansible.builtin.systemd:
+        name: openvpn-server@tun
+        enabled: true
+        state: started
+
     - name: Arrancar OpenVPN y dejarlo activo al reiniciar
       ansible.builtin.systemd:
         name: openvpn-server@server
@@ -122,6 +146,11 @@
         name: openvpn-server@server
         state: restarted
 
+    - name: Reiniciar OpenVPN TUN
+      ansible.builtin.systemd:
+        name: openvpn-server@tun
+        state: restarted
+
     - name: Guardar reglas de iptables
       ansible.builtin.command: netfilter-persistent save
 
@@ -131,9 +160,13 @@
   gather_facts: false
   vars:
     ca_dir: "{{ playbook_dir }}/../ca"
-    vpn_clients: [laptop, phone]
     vpn_ip: "{{ hostvars[groups['vpn'][0]].ansible_host }}"
     vpn_port: "{{ hostvars[groups['vpn'][0]].vpn_port | default(1194) }}"
+    vpn_tun_port: "{{ hostvars[groups['vpn'][0]].vpn_tun_port | default(1195) }}"
+    # La laptop usa TAP; el telefono TUN (las apps moviles de OpenVPN no soportan TAP).
+    vpn_profiles:
+      - { name: laptop, dev: tap, port: "{{ vpn_port }}" }
+      - { name: phone, dev: tun, port: "{{ vpn_tun_port }}" }
   tasks:
     - name: Carpeta de perfiles (contienen llaves privadas; no van al repo)
       ansible.builtin.file:
@@ -144,6 +177,6 @@
     - name: Perfil .ovpn de cada cliente (certificados incluidos en el archivo)
       ansible.builtin.template:
         src: vpn/client.ovpn.j2
-        dest: "{{ playbook_dir }}/../clients/{{ item }}.ovpn"
+        dest: "{{ playbook_dir }}/../clients/{{ item.name }}.ovpn"
         mode: "0600"
-      loop: "{{ vpn_clients }}"
+      loop: "{{ vpn_profiles }}"

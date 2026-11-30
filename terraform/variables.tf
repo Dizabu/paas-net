@@ -27,3 +27,9 @@ variable "vpn_port" {
   type        = number
   default     = 1194
 }
+
+variable "vpn_tun_port" {
+  description = "Puerto TCP del segundo servidor OpenVPN, con interfaz TUN (los telefonos no soportan TAP)."
+  type        = number
+  default     = 1195
+}

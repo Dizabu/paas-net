@@ -38,6 +38,14 @@ resource "aws_security_group" "vpn" {
     cidr_blocks = ["0.0.0.0/0"]
   }
 
+  ingress {
+    description = "OpenVPN TUN sobre TCP (telefono)"
+    from_port   = var.vpn_tun_port
+    to_port     = var.vpn_tun_port
+    protocol    = "tcp"
+    cidr_blocks = ["0.0.0.0/0"]
+  }
+
   # Acceso publico al CMS: nginx en este servidor (Let's Encrypt usa el 80 para validar el dominio).
   ingress {
     description = "HTTP (validacion de LetsEncrypt y redireccion a HTTPS)"
@@ -82,6 +90,13 @@ resource "aws_instance" "vpn" {
   # y AWS descarta por defecto el trafico cuya IP origen no es la de la instancia.
   source_dest_check = false
 
+  # "most_recent" cambia cada vez que Canonical publica una imagen, y una AMI distinta obliga a
+  # RECREAR la instancia (se perderian nginx, el certificado y la VPN). Se ignora: el servidor ya creado
+  # se conserva; la AMI solo cuenta al crear uno nuevo.
+  lifecycle {
+    ignore_changes = [ami]
+  }
+
   root_block_device {
     volume_size = 8
     volume_type = "gp3"
@@ -110,5 +125,6 @@ resource "local_file" "ansible_inventory" {
     ansible_user=ubuntu
     ansible_ssh_private_key_file=../.ssh-keys/paas_ed25519
     vpn_port=${var.vpn_port}
+    vpn_tun_port=${var.vpn_tun_port}
   EOT
 }

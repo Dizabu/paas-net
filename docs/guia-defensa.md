@@ -118,7 +118,7 @@ grep -E "^(dev|proto|remote) " clients/laptop.ovpn
 (cd ansible && ansible-playbook -i inventory-vpn.ini vpn.yml)
 ```
 
-**El teléfono usa TUN** (el profesor confirmó que TUN es válido y que TAP cuenta como extra). Hay un segundo servidor
+**El teléfono usa TUN** (ya probado con un teléfono real; el profesor confirmó que TUN es válido y que TAP cuenta como extra). Hay un segundo servidor
 OpenVPN en el 1195/tcp y `clients/phone.ovpn` está generado con `dev tun`. Para demostrarlo, conectar el teléfono con
 ese perfil y abrir `https://ifconfig.me`: debe mostrar `98.94.149.10`. En AWS se ve el cliente conectado:
 

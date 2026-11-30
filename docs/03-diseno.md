@@ -10,7 +10,8 @@ Todo corre en una sola laptop salvo el servidor de AWS. Hay tres redes privadas 
 |---|---|---|---|
 | libvirt `paasnet` (NAT) | 10.10.10.0/24 | VMs `db`, `web`, `k8s` | No choca con la LAN de la casa (192.168.100.0/24) ni con la red por defecto de libvirt (192.168.122.0/24) |
 | Docker `paasnet-compose` | 172.30.0.0/24 | los 6 servicios de Compose | Fuera de los rangos que Docker ya usaba (172.17–172.20) |
-| VPN | 10.9.0.0/24 | servidor de AWS (10.9.0.1) y clientes | Rango propio, sin solaparse con las anteriores |
+| VPN (TAP) | 10.9.0.0/24 | servidor de AWS (10.9.0.1) y la laptop (10.9.0.10) |
+| VPN (TUN) | 10.9.1.0/24 | segundo servidor OpenVPN, para el teléfono | Rango propio, sin solaparse con las anteriores |
 | Pública | IP elástica 98.94.149.10 | servidor de AWS | IP fija para que el dominio no cambie |
 
 ### Direcciones
@@ -25,6 +26,7 @@ Todo corre en una sola laptop salvo el servidor de AWS. Hay tres redes privadas 
 | — | 172.30.0.67 | dhcpd |
 | — | 172.30.0.20 / .21 / .22 | ownCloud / MariaDB / Redis |
 | `mail.paasnet.lan` | 172.30.0.25 | Postfix + Dovecot |
+| `git.paasnet.lan` | 172.30.0.30 (por nginx, 172.30.0.10) | Gitea (servicio extra) |
 | `lists.paasnet.lan` | 172.30.0.26 | Schleuder |
 | `passnet-diego.duckdns.org` | 98.94.149.10 | acceso público al CMS |
 

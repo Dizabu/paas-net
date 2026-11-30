@@ -5,10 +5,10 @@
 | Rubro | Estado | Evidencia |
 |---|---|---|
 | BD, servidor web y CMS sin contenedores | Funciona. WordPress responde por HTTPS usando la base de datos de otra VM. **Falta completar el instalador de WordPress en el navegador.** | Sitio instalado y respondiendo por HTTPS con la CA propia; TLS 1.0 y 1.1 rechazados, 1.2 y 1.3 aceptados; la VM `web` ve la base remota; el usuario `wp` solo entra desde la IP de `web` y `root` no entra por la red |
-| VPN con IaC | Funciona desde la laptop (TCP + TAP). **No se probó el perfil del teléfono.** | `curl https://ifconfig.me` devolvió la IP de AWS con la VPN activa; segunda ejecución de Ansible con `changed=0` |
+| VPN con IaC | Funciona desde la laptop (TCP + TAP, que el profesor cuenta como extra). Segundo servidor TUN (1195/tcp) y perfil `phone.ovpn` listos para el teléfono; **falta probarlo en el dispositivo.** | `curl https://ifconfig.me` devolvió la IP de AWS con la VPN activa; segunda ejecución de Ansible con `changed=0` |
 | CMS con Kubernetes | Funciona: WordPress + MariaDB con discos persistentes e Ingress HTTPS. | Los pods se recrearon solos tras borrarlos y el sitio volvió a responder en unos 25 segundos |
 | Acceso público con dominio | Funciona: `https://passnet-diego.duckdns.org` con certificado de Let's Encrypt. **Depende de que la laptop esté conectada a la VPN.** | Certificado válido sin pasar la CA propia; el puerto 80 redirige; con el puente apagado se muestra un aviso claro; simulacro de renovación exitoso; **verificado desde un iPhone** (Safari, HTTP/2, desde la IP pública de la casa y sin la VPN): el registro de nginx en AWS muestra la página y sus recursos con respuesta 200 |
-| 6 servicios con Docker Compose | Funcionan los seis. | `scripts/check_services.py` → 6/6 correctos |
+| 6 servicios con Docker Compose | Funcionan los seis, más el servidor Git como extra. | `scripts/check_services.py` → 7/7 correctos (6 del rubro + Git extra) |
 | Documentación | Este documento. | — |
 
 **Prueba de reconstrucción desde cero.** Para comprobar que el repositorio reproduce el despliegue de Kubernetes sin depender del estado previo, se creó una VM nueva (`k8s-test`, imagen virgen de Ubuntu, sin k3s) y se ejecutó `ansible-playbook k8s.yml` contra ella: terminó con `failed=0` en 1 min 10 s, el CMS respondió con certificado válido de la CA propia y una segunda corrida dio `changed=0`. La VM de prueba se eliminó después sin tocar las VMs reales.
@@ -35,9 +35,9 @@
 ## 6.3 Limitaciones
 
 - **Servicios no implementados:** Windows Domain Controller (Active Directory), Linux Domain Controller (LDAP),
-  FileServer en FreeBSD con jails (FTP, SMB y NFS), LTSP, OpenStack y BigBlueButton. No se implementaron servicios extra.
-- **Teléfono:** el perfil `phone.ovpn` existe pero no se probó. Hasta donde se sabe, las aplicaciones móviles de OpenVPN solo
-  soportan interfaces TUN y no TAP (no se verificó en su documentación); falta confirmar con el profesor si el teléfono puede usar TUN.
+  FileServer en FreeBSD con jails (FTP, SMB y NFS), LTSP, OpenStack y BigBlueButton. El único servicio extra implementado es el servidor Git (Gitea).
+- **Teléfono:** el profesor confirmó que TUN es válido (y que TAP es extra). Se agregó un servidor TUN y el perfil `phone.ovpn`
+  está generado, pero **todavía no se probó en el teléfono** (hay que pasar el perfil y conectarse).
 - **DHCP:** se demostró dentro de la red de Docker (un cliente de prueba obtiene IP). No se publicó para la red de la casa.
 - **Acceso público dependiente de la laptop:** el tráfico llega al CMS por la VPN y un puente que corre en la laptop.
 - **Kubernetes sin alta disponibilidad:** un solo nodo y una réplica de WordPress (su disco es de un solo escritor).
@@ -60,7 +60,7 @@ ajustarlas según su criterio.
 | Rubro | Peso | Nota propuesta | Justificación |
 |---|---:|---:|---|
 | Base de datos, servidor web y CMS sin contenedores | 20 % | 9 | Todo funciona con HTTPS; sube a 10 al completar el instalador de WordPress |
-| VPN con IaC | 20 % | 8 | Terraform + Ansible, TCP + TAP, probada en la laptop; falta el teléfono |
+| VPN con IaC | 20 % | 8 | Terraform + Ansible, TCP + TAP (extra) y TUN, probada en la laptop; falta probar el teléfono |
 | CMS con Kubernetes | 10 % | 9 | StatefulSet, Deployment, Ingress, Secrets y recuperación automática; un solo nodo |
 | Acceso público con dominio | 10 % | 8 | Certificado público válido y renovación; depende de la laptop; falta probar desde un teléfono con datos móviles |
 | 6 servicios con Docker Compose | 30 % | 9 | Seis servicios verificados de punta a punta con un script; DHCP solo en la red de Docker |

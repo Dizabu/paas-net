@@ -61,6 +61,8 @@ solo copia el certificado ya emitido a la VM `web`.
 
 ## Rubro 2: VPN con IaC
 
+> Dos servidores OpenVPN en AWS: **TAP en el 1194/tcp** (laptop; el profesor lo cuenta como extra) y **TUN en el 1195/tcp** (teléfono: las apps móviles no soportan TAP). `clients/laptop.ovpn` es TAP y `clients/phone.ovpn` es TUN; ambos llevan llave privada y no están en git.
+
 OpenVPN sobre **TCP** con interfaz **TAP**, en una instancia de AWS. Los clientes
 (`laptop`, `phone`) salen a Internet por el servidor. Usa la misma CA del proyecto
 (certificados de cliente y servidor firmados con `ca/issue-cert.sh`).
@@ -198,3 +200,15 @@ almacén**: *Ajustes → Privacidad y seguridad → Ver certificados → Autorid
 «confiar para identificar sitios web».
 
 La guía para la defensa está en `docs/guia-defensa.md`.
+
+## Servicio extra: servidor Git (Gitea)
+
+Contenedor `paas-git` (172.30.0.30, Gitea con SQLite) publicado por el nginx de `www` como
+`https://git.paasnet.lan`, con su propio certificado de la CA. Sin SSH ni registro público; el administrador
+`paasadmin` usa `GIT_ADMIN_PASSWORD` de `compose/.env`.
+
+```bash
+cd compose && ./init.sh && docker compose up -d git www && docker restart paas-dns && ./git/setup-admin.sh
+echo '172.30.0.10 git.paasnet.lan' | sudo tee -a /etc/hosts       # para el navegador
+cd .. && ./scripts/check_services.py git                          # push + clone por HTTPS
+```

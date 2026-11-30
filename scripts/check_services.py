@@ -15,11 +15,13 @@ from __future__ import annotations
 import email.message
 import imaplib
 import json
+import os
 import smtplib
 import socket
 import ssl
 import subprocess
 import sys
+import tempfile
 import time
 import urllib.error
 import urllib.request
@@ -234,6 +236,49 @@ def probar_schleuder() -> str:
     return "ana -> lista -> beto: llegó cifrado, beto lo descifró; el texto plano fue rechazado"
 
 
+def probar_git() -> str:
+    """Gitea (extra): un `git push` crea un repositorio por HTTPS y un `git clone` lo recupera igual."""
+    env = leer_env()
+    usuario, clave = "paasadmin", env["GIT_ADMIN_PASSWORD"]
+    _, cuerpo = _https("git.paasnet.lan", "/api/v1/version", IP_WWW)
+    version = json.loads(cuerpo.split(b"\r\n\r\n", 1)[1])["version"]
+
+    autorizacion = "Authorization: Basic " + b64encode(f"{usuario}:{clave}".encode()).decode()
+    entorno = {  # la clave viaja por variables de entorno, no por la linea de comandos
+        **os.environ,
+        "GIT_CONFIG_COUNT": "3",
+        "GIT_CONFIG_KEY_0": "http.extraHeader", "GIT_CONFIG_VALUE_0": autorizacion,
+        "GIT_CONFIG_KEY_1": "http.sslCAInfo", "GIT_CONFIG_VALUE_1": str(CA),
+        "GIT_CONFIG_KEY_2": "http.curloptResolve", "GIT_CONFIG_VALUE_2": f"git.paasnet.lan:443:{IP_WWW}",
+        "GIT_TERMINAL_PROMPT": "0",
+    }
+    repo = f"prueba-{uuid.uuid4().hex[:8]}"
+    url = f"https://git.paasnet.lan/{usuario}/{repo}.git"
+    contenido = f"hola desde check_services {uuid.uuid4().hex}\n"
+
+    def git(*args: str, cwd: str) -> None:
+        r = subprocess.run(["git", *args], cwd=cwd, env=entorno, capture_output=True, text=True, timeout=60)
+        assert r.returncode == 0, f"git {args[0]}: {(r.stdout + r.stderr).strip()[-200:]}"
+
+    try:
+        with tempfile.TemporaryDirectory() as origen, tempfile.TemporaryDirectory() as copia:
+            git("init", "-q", "-b", "main", cwd=origen)
+            git("config", "user.name", "check", cwd=origen)
+            git("config", "user.email", "check@paasnet.lan", cwd=origen)
+            (Path(origen) / "prueba.txt").write_text(contenido)
+            git("add", ".", cwd=origen)
+            git("commit", "-q", "-m", "prueba", cwd=origen)
+            git("push", "-q", url, "main", cwd=origen)
+            git("clone", "-q", url, copia + "/r", cwd=copia)
+            assert (Path(copia) / "r" / "prueba.txt").read_text() == contenido, "el contenido clonado no coincide"
+    finally:  # borra el repositorio de prueba por la API (la clave va por stdin, no por argv)
+        subprocess.run(
+            ["curl", "-sS", "-m", "20", "--cacert", str(CA), "--resolve", f"git.paasnet.lan:443:{IP_WWW}",
+             "-X", "DELETE", "-K", "-", f"https://git.paasnet.lan/api/v1/repos/{usuario}/{repo}"],
+            input=f'user = "{usuario}:{clave}"\n', capture_output=True, text=True, timeout=30)
+    return f"Gitea {version}; push y clone por HTTPS correctos (contenido identico)"
+
+
 PRUEBAS = {
     "dns": probar_dns,
     "www": probar_www,
@@ -241,6 +286,7 @@ PRUEBAS = {
     "dhcp": probar_dhcp,
     "mail": probar_mail,
     "schleuder": probar_schleuder,
+    "git": probar_git,          # servicio extra
 }
 
 

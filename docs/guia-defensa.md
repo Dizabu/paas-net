@@ -24,12 +24,12 @@ evidencia**. Todos los comandos están probados. Este archivo es una ayuda de tr
    vm() { ssh $K paas@10.10.10.$1 "${@:2}"; }      # uso: vm 11 'comando'   (11=db, 12=web, 13=k8s)
    export PATH=$PATH:/snap/bin
    ```
-5. **Verificación previa** (≈30 s). Debe terminar con `6/6 servicios correctos`:
+5. **Verificación previa** (≈40 s). Debe terminar con `7/7 servicios correctos`:
    ```bash
    ./scripts/check_services.py
    ```
 6. Abrir en el navegador, con sesión iniciada en cada WordPress y en ownCloud:
-   `https://wordpress.paasnet.lan` · `https://cms.paasnet.lan` · `https://cloud.paasnet.lan` ·
+   `https://wordpress.paasnet.lan` · `https://cms.paasnet.lan` · `https://cloud.paasnet.lan` · `https://git.paasnet.lan` ·
    `https://passnet-diego.duckdns.org`. No debe salir advertencia de certificado (la CA debe estar importada).
 
 ---
@@ -118,8 +118,14 @@ grep -E "^(dev|proto|remote) " clients/laptop.ovpn
 (cd ansible && ansible-playbook -i inventory-vpn.ini vpn.yml)
 ```
 
-**Pendiente:** el **teléfono**. El perfil `phone.ovpn` existe; falta la respuesta del profesor sobre TAP frente a
-TUN en móviles. Decirlo con honestidad si preguntan.
+**El teléfono usa TUN** (el profesor confirmó que TUN es válido y que TAP cuenta como extra). Hay un segundo servidor
+OpenVPN en el 1195/tcp y `clients/phone.ovpn` está generado con `dev tun`. Para demostrarlo, conectar el teléfono con
+ese perfil y abrir `https://ifconfig.me`: debe mostrar `98.94.149.10`. En AWS se ve el cliente conectado:
+
+```bash
+# 2.9 El servidor TUN está activo y el teléfono aparece conectado (interfaz tun0, red 10.9.1.0/24)
+ssh $K ubuntu@98.94.149.10 'systemctl is-active openvpn-server@tun; ip -br addr show dev tun0; sudo journalctl -u openvpn-server@tun --no-pager -n 6 | cut -c1-140'
+```
 
 ---
 
@@ -228,12 +234,16 @@ dig +short @172.30.0.53 MX paasnet.lan
 ./scripts/check_services.py schleuder
 docker exec paas-schleuder schleuder-cli subscriptions list dev@lists.paasnet.lan
 
-# Resumen de los seis: debe terminar con "6/6 servicios correctos"
+# Servicio EXTRA: servidor Git (Gitea). El script hace git push y git clone por HTTPS y compara el contenido
+./scripts/check_services.py git
+
+# Resumen: debe terminar con "7/7 servicios correctos" (los 6 del rubro + el extra)
 ./scripts/check_services.py
 ```
 
-**En el navegador:** `https://www.paasnet.lan` (sitio con HTTPS) y `https://cloud.paasnet.lan` (ownCloud con
-usuario `admin`; subir un archivo y mostrarlo).
+**En el navegador:** `https://www.paasnet.lan` (sitio con HTTPS), `https://cloud.paasnet.lan` (ownCloud con
+usuario `admin`; subir un archivo y mostrarlo) y `https://git.paasnet.lan` (Gitea, extra; usuario `paasadmin`, clave
+`GIT_ADMIN_PASSWORD` de `compose/.env`; crear un repositorio y mostrarlo).
 
 ---
 

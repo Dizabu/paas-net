@@ -23,6 +23,8 @@ MAIL_PASSWORD=$(aleatoria)
 ENV
   echo ">> .env creado"
 fi
+# Servicio Git (extra): la contrasena se agrega si el .env es anterior a este servicio.
+grep -q '^GIT_ADMIN_PASSWORD=' .env || printf 'GIT_ADMIN_PASSWORD=%s\n' "$(aleatoria)" >> .env
 # shellcheck disable=SC1091
 source .env
 
@@ -34,6 +36,11 @@ fi
 if [[ ! -f $CA/issued/mail.paasnet.lan.crt ]]; then
   $CA/issue-cert.sh mail.paasnet.lan \
     "DNS:mail.paasnet.lan,DNS:paasnet.lan,IP:172.30.0.25"
+fi
+
+# Git (Gitea) tiene su propio certificado: asi no se toca el de www/cloud.
+if [[ ! -f $CA/issued/git.paasnet.lan.crt ]]; then
+  $CA/issue-cert.sh git.paasnet.lan "DNS:git.paasnet.lan,IP:172.30.0.10"
 fi
 
 # 3. Cuentas de correo: usuario@dominio|{SHA512-CRYPT}hash. Todas con MAIL_PASSWORD.

@@ -1,7 +1,7 @@
 ; Zona directa de paasnet.lan. Al editarla, subir el serial (AAAAMMDDNN).
 $TTL 3600
 @       IN SOA  ns1.paasnet.lan. admin.paasnet.lan. (
-                2026112601 ; serial
+                2026113001 ; serial
                 3600       ; refresh
                 900        ; retry
                 604800     ; expire
@@ -15,6 +15,7 @@ www       IN A  172.30.0.10
 cloud     IN A  172.30.0.10   ; OwnCloud se publica por el reverse proxy de nginx
 mail      IN A  172.30.0.25
 lists     IN A  172.30.0.26
+git       IN A  172.30.0.10   ; Gitea (extra) se publica por el reverse proxy de nginx
 
 ; --- VMs (10.10.10.0/24)
 db        IN A  10.10.10.11

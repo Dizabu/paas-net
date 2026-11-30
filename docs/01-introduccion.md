@@ -18,9 +18,9 @@ instalar «a mano».
 | Capa | Qué hay |
 |---|---|
 | Máquinas virtuales (KVM) | `db` (MySQL), `web` (Apache + PHP + WordPress), `k8s` (k3s) |
-| Contenedores (Docker Compose) | nginx con HTTPS, BIND (DNS), dhcpd (DHCP), ownCloud, correo (Postfix + Dovecot) y Schleuder |
+| Contenedores (Docker Compose) | nginx con HTTPS, BIND (DNS), dhcpd (DHCP), ownCloud, correo (Postfix + Dovecot) y Schleuder; **extra:** servidor Git (Gitea) |
 | Kubernetes | WordPress + MariaDB con discos persistentes e Ingress HTTPS |
-| Nube (AWS, con Terraform) | un servidor con IP fija: OpenVPN (TCP, TAP) y nginx con certificado de Let's Encrypt |
+| Nube (AWS, con Terraform) | un servidor con IP fija: OpenVPN (TCP; TAP para la laptop y TUN para el teléfono) y nginx con certificado de Let's Encrypt |
 | Seguridad | CA propia con OpenSSL (HTTPS, correo, Kubernetes y VPN), contraseñas fuera del repositorio |
 | Dominio público | `passnet-diego.duckdns.org` hasta el CMS que corre en Kubernetes |
 
@@ -41,8 +41,8 @@ rubros. El trabajo se enfocó en ellos:
 ### Servicios que no se implementaron
 
 No se implementaron el Windows Domain Controller, el Linux Domain Controller (LDAP), el FileServer
-(FTP/SMB/NFS en FreeBSD con jails), LTSP, OpenStack ni BigBlueButton, y tampoco servicios «extra».
+(FTP/SMB/NFS en FreeBSD con jails), LTSP, OpenStack ni BigBlueButton, y de los servicios «extra» solo se hizo el servidor Git (el profesor confirmó que cuenta como extra).
 Motivo: el profesor indicó que el FileServer debe ir en FreeBSD con jails (no en Compose) y que, si se
 hace LDAP, su sincronización con Active Directory es obligatoria. Esos dos servicios habrían exigido
 máquinas virtuales adicionales (FreeBSD y Windows Server) y no puntúan en ninguno de los rubros de
-Compose, por lo que se priorizaron los rubros con peso. Ver las limitaciones en §6.3.
+Compose (el profesor indicó que el FileServer daría solo un valor extra pequeño), por lo que se priorizaron los rubros con peso. Ver las limitaciones en §6.3.

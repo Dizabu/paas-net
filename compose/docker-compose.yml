@@ -5,6 +5,7 @@
 #   owncloud (+ MariaDB + Redis)
 #   mail  Postfix + Dovecot (docker-mailserver)
 #   schleuder  lista de correo cifrada (Schleuder + Postfix)
+#   git   (extra) Gitea, servidor Git por HTTPS
 #
 # Todos viven en la red paasnet-compose (172.30.0.0/24) con IP fija: el host llega
 # directo a esas IPs, asi no chocan con los puertos que ya usa la maquina.
@@ -35,6 +36,8 @@ services:
       - ./web/html:/usr/share/nginx/html:ro
       - ../ca/issued/www.paasnet.lan.fullchain.crt:/etc/nginx/tls/server.crt:ro
       - ../ca/issued/www.paasnet.lan.key:/etc/nginx/tls/server.key:ro
+      - ../ca/issued/git.paasnet.lan.fullchain.crt:/etc/nginx/tls/git.crt:ro
+      - ../ca/issued/git.paasnet.lan.key:/etc/nginx/tls/git.key:ro
 
   dns:
     build: ./dns
@@ -152,7 +155,29 @@ services:
       - schleuder-data:/var/lib/schleuder
       - schleuder-log:/var/log/schleuder
 
+  # EXTRA: servidor Git (Gitea con SQLite). Se publica por el nginx de www como https://git.paasnet.lan
+  git:
+    image: gitea/gitea:1
+    container_name: paas-git
+    restart: unless-stopped
+    networks:
+      paas: { ipv4_address: 172.30.0.30 }
+    environment:
+      USER_UID: 1000
+      USER_GID: 1000
+      GITEA__database__DB_TYPE: sqlite3
+      GITEA__server__DOMAIN: git.paasnet.lan
+      GITEA__server__ROOT_URL: https://git.paasnet.lan/
+      GITEA__server__HTTP_PORT: 3000
+      GITEA__server__DISABLE_SSH: "true"          # solo HTTPS: el TLS lo termina nginx
+      GITEA__security__INSTALL_LOCK: "true"       # sin asistente web: el admin se crea con setup-admin.sh
+      GITEA__service__DISABLE_REGISTRATION: "true"
+      GITEA__repository__ENABLE_PUSH_CREATE_USER: "true"   # un push crea el repositorio (lo usa check_services)
+    volumes:
+      - git-data:/data
+
 volumes:
+  git-data:
   owncloud-db:
   owncloud-files:
   mail-data:

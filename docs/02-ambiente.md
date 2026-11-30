@@ -42,6 +42,7 @@
 | `owncloud` | ownCloud 10.15.3, MariaDB 10.11, Redis 7 |
 | `mail` | docker-mailserver 15 (Postfix 3.7, Dovecot 2.3.19) |
 | `schleuder` | Schleuder 5.0.1 y Postfix 3.10 (sobre `debian:trixie-slim`) |
+| `git` (extra) | Gitea 1.27.3 con SQLite (imagen `gitea/gitea:1`) |
 
 ## 2.4 Estructura del repositorio
 

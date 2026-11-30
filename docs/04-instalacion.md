@@ -94,6 +94,12 @@ AES-256-GCM, la red 10.9.0.0/24, reenvío de paquetes y NAT; y (3) genera los pe
 `clients/laptop.ovpn` y `clients/phone.ovpn` con los certificados incluidos. Al cliente `laptop` le da
 la IP fija 10.9.0.10 (archivo `ccd`).
 
+**Segundo servidor, con TUN, para el teléfono.** Las aplicaciones móviles de OpenVPN solo soportan TUN, y el
+profesor confirmó que TUN es válido y que TAP cuenta como extra. Por eso hay dos instancias: `openvpn-server@server`
+(TAP, 1194/tcp, red 10.9.0.0/24, laptop) y `openvpn-server@tun` (TUN, 1195/tcp, red 10.9.1.0/24, teléfono), con
+las mismas credenciales y su propio NAT. `clients/phone.ovpn` se genera con `dev tun` y puerto 1195. El perfil
+lleva la llave privada del cliente: se pasa al teléfono por un medio controlado (cable) y nunca a git.
+
 ```bash
 cd ansible && ansible-playbook -i inventory-vpn.ini vpn.yml
 sudo openvpn --config ~/Documents/paas-net/clients/laptop.ovpn
@@ -162,6 +168,17 @@ el dominio `lists.paasnet.lan` se entrega a Schleuder. Después de cambiar `post
 | `dhcp` | Un cliente nuevo obtiene IP por difusión |
 | `mail` | `ana` envía por 587 (STARTTLS + login) y `beto` lo lee por IMAPS |
 | `schleuder` | `ana` cifra para la lista y `beto` recibe la copia re-cifrada y la descifra; un mensaje sin cifrar es rechazado |
+
+### Servicio extra: servidor Git (Gitea)
+
+`compose/init.sh` emite un certificado propio para `git.paasnet.lan` y agrega `GIT_ADMIN_PASSWORD` a `.env`;
+el servicio `git` (Gitea con SQLite, sin SSH ni registro público) queda detrás del nginx de `www`. El
+administrador `paasadmin` se crea con `compose/git/setup-admin.sh`.
+
+```bash
+cd compose && ./init.sh && docker compose up -d git www && docker restart paas-dns && ./git/setup-admin.sh
+./../scripts/check_services.py git        # git push + git clone por HTTPS y comparación del contenido
+```
 
 ## 4.8 Acceso público con dominio (DuckDNS)
 

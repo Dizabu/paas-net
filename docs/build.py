@@ -32,7 +32,7 @@ PORTADA = """
   <p class="subtitulo">Examen en casa · Capa de aplicación</p>
   <p class="curso">IC-7602 Redes de Computadoras<br>Profesor: Kevin Moraga</p>
   <p class="estudiantes"><strong>Estudiantes</strong><br>Diego Zamora<br>(nombre del compañero)</p>
-  <p class="fecha">26 de noviembre de 2026</p>
+  <p class="fecha">Fecha de entrega: 3 de diciembre de 2026</p>
 </section>
 """
 
@@ -55,7 +55,7 @@ pre code { background: none; padding: 0; font-size: 8.4pt; }
 img { max-width: 100%; }
 blockquote { border-left: 3px solid #2563a8; margin: 0.8em 0; padding: 0.1em 0.9em; color: #444; background: #f6f9fd; }
 a { color: #1d4f86; word-break: break-all; }
-.portada { height: 24cm; text-align: center; padding-top: 3cm; }
+.portada { box-sizing: border-box; height: 24cm; text-align: center; padding-top: 3cm; page-break-after: avoid; }
 .portada .inst { font-size: 13pt; color: #333; }
 .portada .titulo { font-size: 46pt; border: none; margin: 2.2cm 0 0 0; page-break-before: avoid; color: #1d4f86; }
 .portada .subtitulo { font-size: 15pt; color: #555; margin-top: 0; }

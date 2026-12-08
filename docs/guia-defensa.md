@@ -24,10 +24,12 @@ evidencia**. Todos los comandos están probados. Este archivo es una ayuda de tr
    vm() { ssh $K paas@10.10.10.$1 "${@:2}"; }      # uso: vm 11 'comando'   (11=db, 12=web, 13=k8s)
    export PATH=$PATH:/snap/bin
    ```
-5. **Verificación previa** (≈40 s). Debe terminar con `7/7 servicios correctos`:
+5. **Revisión rápida de todo** (≈40 s): una línea `OK` o `FALLA` por comprobación, en el orden de la rúbrica.
+   Debe terminar con `Todo listo para la demostración`:
    ```bash
-   ./scripts/check_services.py
+   ./scripts/revision-rapida.sh
    ```
+   Si solo quieres los 7 servicios de Compose: `./scripts/check_services.py`.
 6. Abrir en el navegador, con sesión iniciada en cada WordPress y en ownCloud:
    `https://wordpress.paasnet.lan` · `https://cms.paasnet.lan` · `https://cloud.paasnet.lan` · `https://git.paasnet.lan` ·
    `https://passnet-diego.duckdns.org`. No debe salir advertencia de certificado (la CA debe estar importada).

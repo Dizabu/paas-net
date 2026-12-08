@@ -17,13 +17,11 @@ evidencia**. Todos los comandos están probados. Este archivo es una ayuda de tr
    sudo openvpn --config ~/Documents/paas-net/clients/laptop.ovpn
    ```
 3. Esperar unos **4 minutos**: Kubernetes (Traefik) es lo último en estar listo.
-4. En **otra** terminal, preparar los atajos (una vez por terminal):
+4. En **otra** terminal, cargar los atajos (**una vez por cada terminal nueva**; sin esto `vm` da «command not found»):
    ```bash
-   cd ~/Documents/paas-net
-   export K="-i .ssh-keys/paas_ed25519 -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR"
-   vm() { ssh $K paas@10.10.10.$1 "${@:2}"; }      # uso: vm 11 'comando'   (11=db, 12=web, 13=k8s)
-   export PATH=$PATH:/snap/bin
+   source ~/Documents/paas-net/scripts/defensa-env.sh
    ```
+   Define `vm 11 'comando'` (11=db, 12=web, 13=k8s), la variable `K` para ssh y el PATH de terraform y aws.
 5. **Revisión rápida de todo** (≈40 s): una línea `OK` o `FALLA` por comprobación, en el orden de la rúbrica.
    Debe terminar con `Todo listo para la demostración`:
    ```bash
